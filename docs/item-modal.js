@@ -59,8 +59,19 @@ const RadarModal = (function () {
     star: document.getElementById('modalStar'),
     titulo: document.getElementById('modalTitulo'),
     meta: document.getElementById('modalMeta'),
+    leituraWrap: document.getElementById('modalLeituraWrap'),
+    resumoWrap: document.getElementById('modalResumoWrap'),
     resumo: document.getElementById('modalResumo'),
+    mudaWrap: document.getElementById('modalMudaWrap'),
+    muda: document.getElementById('modalMuda'),
+    justWrap: document.getElementById('modalJustWrap'),
     just: document.getElementById('modalJust'),
+    ementaWrap: document.getElementById('modalEmentaWrap'),
+    ementa: document.getElementById('modalEmenta'),
+    situacaoWrap: document.getElementById('modalSituacaoWrap'),
+    situacao: document.getElementById('modalSituacao'),
+    proveniencia: document.getElementById('modalProveniencia'),
+    links: document.getElementById('modalLinks'),
     areasWrap: document.getElementById('modalAreasWrap'),
     areas: document.getElementById('modalAreas'),
     tiposWrap: document.getElementById('modalTiposWrap'),
@@ -90,6 +101,41 @@ const RadarModal = (function () {
     });
   }
 
+  function mostrar(wrap, condicao, alvo, texto) {
+    if (!wrap) return;
+    wrap.hidden = !condicao;
+    if (condicao && alvo) alvo.textContent = texto;
+  }
+
+  // Diz de onde saiu a classificação: ler o projeto inteiro e ler só a ementa
+  // dão leituras de qualidade muito diferente, e quem usa o painel precisa
+  // saber qual das duas está vendo antes de confiar no nível de impacto.
+  function provenienciaTexto(d) {
+    if (d.fonte !== 'ia') {
+      return 'Classificado por palavras-chave, sem leitura do texto. '
+           + 'Confira a ementa e o inteiro teor antes de decidir.';
+    }
+    if (d.charsTexto > 0) {
+      const mil = Math.round(d.charsTexto / 1000);
+      return 'Leitura do texto integral da proposição ('
+           + (mil >= 1 ? '~' + mil + ' mil' : d.charsTexto) + ' caracteres) por IA.';
+    }
+    return 'O inteiro teor não pôde ser extraído — leitura feita só pela ementa.';
+  }
+
+  function linksHtml(d) {
+    const links = [];
+    if (d.url) {
+      links.push('<a href="' + esc(d.url) + '" target="_blank" rel="noopener">'
+               + ico('instituicao') + 'Ficha de tramitação</a>');
+    }
+    if (d.urlTexto) {
+      links.push('<a href="' + esc(d.urlTexto) + '" target="_blank" rel="noopener">'
+               + ico('doc') + 'Inteiro teor (PDF)</a>');
+    }
+    return links.join('');
+  }
+
   function abrirModal(d) {
     ultimoFoco = document.activeElement;
     const nivel = d.nivel || 'sem';
@@ -97,10 +143,27 @@ const RadarModal = (function () {
     modalEl.badge.textContent = d.nivel || 'sem leitura';
     modalEl.titulo.innerHTML = '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.pl) + '</a>';
     modalEl.meta.innerHTML = metaHtml(d, true);
-    modalEl.resumo.textContent = d.resumo;
 
-    if (d.justificativa) { modalEl.just.hidden = false; modalEl.just.textContent = d.justificativa; }
-    else modalEl.just.hidden = true;
+    // "O que o projeto faz" só se houver resumo da IA; sem IA o `resumo` que
+    // vem do report.py é a própria ementa, e repetir a ementa aqui e no bloco
+    // de ementa oficial logo abaixo não informa nada.
+    const temResumo = !!d.resumo && d.resumo !== d.ementa;
+    mostrar(modalEl.resumoWrap, temResumo, modalEl.resumo, d.resumo);
+    mostrar(modalEl.mudaWrap, !!d.oQueMuda, modalEl.muda, d.oQueMuda);
+    mostrar(modalEl.justWrap, !!d.justificativa, modalEl.just, d.justificativa);
+    modalEl.leituraWrap.hidden = !(temResumo || d.oQueMuda || d.justificativa);
+
+    // Sem leitura da IA a ementa é tudo que existe, então abre expandida;
+    // com leitura ela é só a conferência do texto oficial, e fica recolhida.
+    mostrar(modalEl.ementaWrap, !!d.ementa, modalEl.ementa, d.ementa);
+    if (d.ementa) modalEl.ementaWrap.open = !temResumo;
+
+    const situacao = [d.tramitacaoDesc, d.orgao].filter(Boolean).join(' · ');
+    mostrar(modalEl.situacaoWrap, !!situacao, modalEl.situacao,
+            situacao + (d.tramitacaoData ? ' (' + d.tramitacaoData + ')' : ''));
+
+    modalEl.proveniencia.textContent = provenienciaTexto(d);
+    modalEl.links.innerHTML = linksHtml(d);
 
     if (d.areas.length) {
       modalEl.areasWrap.hidden = false;

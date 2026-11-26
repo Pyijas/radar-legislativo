@@ -104,7 +104,8 @@
     if (nivel !== 'todos' && ev.nivel !== nivel) return false;
     if (busca) {
       const alvo = (ev.titulo + ' ' + (ev.local || '') + ' ' + (ev.autoridade || '') + ' ' +
-                    (ev.cargo || '') + ' ' + (ev.justificativa || '')).toLowerCase();
+                    (ev.cargo || '') + ' ' + (ev.detalhamento || '') + ' ' +
+                    (ev.participantes || '') + ' ' + (ev.justificativa || '')).toLowerCase();
       if (!alvo.includes(busca)) return false;
     }
     return true;
@@ -254,6 +255,9 @@
         ? '<a class="titulo" href="' + esc(ev.url) + '" target="_blank" rel="noopener">' + tituloTexto + '</a>'
         : '<span class="titulo">' + tituloTexto + '</span>') +
       (ev.local ? '<span class="local">' + ico('local') + esc(ev.local) + '</span>' : '') +
+      (ev.detalhamento ? '<p class="detalhe">' + esc(ev.detalhamento) + '</p>' : '') +
+      (ev.participantes ? '<p class="participantes">' + ico('instituicao') + esc(ev.participantes) + '</p>' : '') +
+      (ev.oQueMuda ? '<p class="porque">' + esc(ev.oQueMuda) + '</p>' : '') +
       (ev.justificativa ? '<p class="porque">' + esc(ev.justificativa) + '</p>' : '') +
     '</article>';
   }

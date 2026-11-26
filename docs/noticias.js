@@ -37,7 +37,9 @@
         '<span class="data">' + esc(n.data) + '</span>' +
       '</div>' +
       '<a class="titulo" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.titulo) + '</a>' +
-      '<p class="justificativa">' + esc(n.justificativa || n.resumo) + '</p>' +
+      (n.resumo && n.resumo !== n.titulo ? '<p class="resumo">' + esc(n.resumo) + '</p>' : '') +
+      (n.oQueMuda ? '<p class="muda">' + esc(n.oQueMuda) + '</p>' : '') +
+      (n.justificativa ? '<p class="justificativa">' + esc(n.justificativa) + '</p>' : '') +
     '</article>';
   }
 

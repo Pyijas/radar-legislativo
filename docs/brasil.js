@@ -1,10 +1,6 @@
-// Dashboard do Brasil (index.html): panorama, filtros e lista de
-// proposições. Depende de helpers.js, item-modal.js (RadarModal) e do
-// Chart.js (CDN) já carregados antes.
-//
-// Os dados já chegam filtrados só para o Brasil — a geração em
-// src/report.py exporta apenas PLs brasileiros desde 18/09/2026 (EUA e
-// Chile seguem implementados no back-end, mas fora do painel).
+// Dashboard de proposições (index.html): panorama, filtros e lista.
+// Depende de helpers.js, item-modal.js (RadarModal) e do Chart.js (CDN)
+// já carregados antes.
 (function () {
   const DADOS = window.RADAR_DADOS || [];
   const RANK = { alto: 0, "médio": 1, baixo: 2 };
