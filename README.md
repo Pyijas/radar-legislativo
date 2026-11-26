@@ -1,51 +1,86 @@
 # Radar Legislativo — Saúde/Farma
 
-Script que coleta projetos de lei federais recém apresentados em quatro
-fontes — **Câmara dos Deputados**, **Senado Federal** (Brasil), o
-**Congresso dos EUA** (House + Senate) e o **Congresso Nacional do Chile**
-(Cámara de Diputadas y Diputados + Senado) — e classifica o impacto de cada
-um sobre o setor de saúde/farma (hospitais, planos de saúde, indústria
-farmacêutica, farmácias, ANVISA/ANS/FDA/ISP/Isapres, pacientes etc.) em duas
-camadas:
+Monitora o que acontece em Brasília e pode afetar a indústria farmacêutica, em
+três frentes:
 
-1. **Heurística por palavras-chave** (português, inglês e espanhol) —
-   sempre roda, 100% gratuita, instantânea.
-2. **IA** (Anthropic Claude ou Google Gemini) — roda por cima quando há chave
-   configurada e refina a classificação da heurística.
+1. **Proposições** da **Câmara dos Deputados** e do **Senado Federal**. Para
+   cada uma, o Radar baixa o PDF do inteiro teor e **lê o projeto inteiro** —
+   não só a ementa.
+2. **Atos e publicações** da **Anvisa**, do **Ministério da Saúde** e da
+   **ANS**.
+3. **Agenda pública** do Presidente e de 15 outras autoridades com poder sobre
+   registro, compra, preço, patente e cobertura.
+
+Cada item é classificado em **alto, médio ou baixo impacto** em duas camadas:
+
+1. **Heurística por palavras-chave** — sempre roda, 100% gratuita,
+   instantânea. Reconhece também empresas e entidades do setor pelo nome.
+2. **IA** (Anthropic Claude, Google Gemini ou Ollama local) — roda por cima
+   quando há provedor configurado e substitui a heurística por uma leitura do
+   texto.
 
 Isso significa que o script é útil mesmo sem nenhuma chave de IA, e continua
 funcionando (caindo pra heurística) se a IA falhar por rate limit, falta de
 crédito ou estar fora do ar.
 
+## Por que ler o texto inteiro
+
+A ementa de um projeto de lei quase sempre é uma frase genérica —
+*"altera a Lei nº 6.360, de 23 de setembro de 1976"* — que não diz nada sobre
+o que o texto faz. O que importa está no articulado (os artigos) e na
+justificativa do autor, que vêm no PDF do inteiro teor.
+
+Desde 26/11/2026 o Radar extrai esse PDF ([`src/pdf_extract.py`](src/pdf_extract.py)),
+**guarda o texto no banco** e manda o texto — não a ementa — pra classificação.
+Antes o texto era baixado, usado e descartado; quem fosse reler o projeto
+depois só tinha a ementa de volta. Com o texto salvo dá pra reclassificar e
+reescrever o resumo sem baixar tudo de novo.
+
+A leitura produz três campos distintos, que respondem três perguntas
+diferentes na tela de detalhe:
+
+| Campo | Pergunta |
+|---|---|
+| `resumo` | O que o projeto faz? |
+| `o_que_muda` | O que muda na prática, e para quem? |
+| `justificativa_relevancia` | Por que isso importa (ou não) ao setor? |
+
+A tela de detalhe mostra os três, mais a **ementa oficial** separada (recolhida
+por padrão), porque ementa e articulado divergirem é informação. No rodapé, o
+painel diz de onde saiu a classificação — leitura do texto integral por IA,
+leitura só da ementa, ou palavras-chave sem leitura nenhuma.
+
 ## Como funciona
 
-1. Consulta a [API da Câmara](https://dadosabertos.camara.leg.br/), a
-   [API do Senado](https://legis.senado.leg.br/dadosabertos), a
-   [API do Congress.gov](https://api.congress.gov/) (EUA, se configurada) e o
-   [serviço de tramitação do Congresso do Chile](https://tramitacion.senado.cl/wspublico/)
-   por proposições apresentadas/atualizadas nos últimos N dias.
-2. Pra Câmara e EUA, busca detalhes extras (inteiro teor / resumo oficial) de
-   cada proposição nova; Senado e Chile já devolvem tudo isso na própria
-   listagem.
-3. Classifica por palavras-chave (sempre) e, se houver chave de IA configurada,
-   também via IA — que retorna resumo em linguagem simples (sempre em
-   português, mesmo pra projetos dos EUA), áreas específicas impactadas, tipo
-   de impacto (tributário, regulatório etc.) e nível de impacto estimado
-   (alto/médio/baixo), substituindo a heurística.
-4. Guarda tudo em um banco SQLite local (`data/radar.db`), identificando cada
-   proposição por (país, casa, id de origem) para não reprocessar a mesma
-   duas vezes nem misturar as numerações de fontes diferentes.
-5. Gera o painel (`data/index.html` + `pais.html` + `salvos.html`, ver seção
-   abaixo), imprime um resumo no terminal e opcionalmente exporta pra CSV.
+1. Consulta a [API da Câmara](https://dadosabertos.camara.leg.br/) e a
+   [API do Senado](https://legis.senado.leg.br/dadosabertos) por proposições
+   apresentadas nos últimos N dias.
+2. Pra cada proposição nova, baixa o PDF do inteiro teor e extrai o texto.
+3. Classifica por palavras-chave (sempre) e, se houver provedor de IA
+   configurado, também via IA — que lê o texto e devolve os três campos acima,
+   as áreas impactadas, o tipo de impacto (tributário, regulatório etc.) e o
+   nível estimado (alto/médio/baixo), substituindo a heurística.
+4. Coleta e classifica, pelo mesmo critério, os atos da Anvisa/Ministério da
+   Saúde/ANS e os compromissos de agenda das autoridades.
+5. Guarda tudo em um banco SQLite local (`data/radar.db`), identificando cada
+   proposição por `(casa, id de origem)` para não reprocessar a mesma duas
+   vezes nem misturar as numerações das duas casas.
+6. Gera o painel (`data/index.html`, `noticias.html`, `agenda.html`,
+   `salvos.html`), imprime um resumo no terminal e opcionalmente exporta CSV.
+
+**Proposição coletada nunca sai do painel.** O julgamento de relevância fica no
+`nivel_impacto` e na justificativa, que é o que os filtros usam — esconder por
+completo o que a IA achou irrelevante tirava a chance de conferir a
+classificação e de achar de novo o que ela errou.
 
 ## Instalação
 
 ```bash
 cd radar-legislativo
-python -m venv venv
-venv\Scripts\activate
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env
+cp .env.example .env
 ```
 
 Edite o `.env` e escolha um provedor de IA (opcional — veja "Custo" abaixo):
@@ -61,61 +96,43 @@ Edite o `.env` e escolha um provedor de IA (opcional — veja "Custo" abaixo):
 Sem nenhuma chave configurada, o script funciona normalmente — só usa a
 classificação heurística em vez da IA.
 
-Pra ativar a coleta dos EUA (opcional — sem isso, essa fonte é só pulada com
-um aviso): cadastro grátis (nome + e-mail, sem cartão) em
-[api.congress.gov/sign-up](https://api.congress.gov/sign-up/) e preencha
-`CONGRESS_API_KEY`.
+As APIs da Câmara, do Senado e os feeds dos reguladores são públicos e não
+pedem cadastro. A agenda das autoridades pede `EAGENDAS_TOKEN` (ver seção
+própria abaixo).
 
 ## Uso
 
 ```bash
-python main.py                        # últimos 7 dias, todas as fontes disponíveis
+python main.py                        # últimos 7 dias, todas as frentes
+python main.py --dias 2               # só ontem e hoje
 python main.py --dias 15              # janela maior
-python main.py --fontes camara,senado # só Brasil, sem tentar EUA/Chile
-python main.py --fontes chile         # só Chile
+python main.py --fontes camara        # só uma das casas
 python main.py --tipos PL,PLP,MPV     # tipos de proposição (só afeta a Câmara)
 python main.py --mostrar-todas        # inclui também os marcados como não relevantes
 python main.py --export relatorio.csv # exporta o relatório
 python main.py --sem-navegador        # não abre o relatório automaticamente
 python main.py --sem-ia               # força heurística mesmo com chave de IA (backfill)
+python main.py --sem-monitoramento    # pula atos/agenda, roda só proposições
+python main.py --sem-publicar         # não publica no GitHub Pages ao final
 ```
-
-### Automação (Windows)
-
-Já está configurada uma tarefa no Agendador de Tarefas do Windows chamada
-**RadarLegislativoSaudeFarma**, que roda `main.py` todo dia às 18h — depois do
-horário típico de sessões/protocolos do dia na Câmara. Pra ver, editar ou
-remover:
-
-```bash
-schtasks /query /tn "RadarLegislativoSaudeFarma" /v /fo list
-schtasks /change /tn "RadarLegislativoSaudeFarma" /st 20:00   # trocar horário
-schtasks /delete /tn "RadarLegislativoSaudeFarma" /f          # remover
-```
-
-A tarefa só roda quando você está com sessão aberta no Windows (pra poder
-abrir o navegador visivelmente) — se o PC estiver desligado ou deslogado no
-horário, ela simplesmente não dispara naquele dia (nada é perdido: na próxima
-execução, o dedupe por ID busca tudo que ficou pra trás dentro da janela
-`--dias`).
 
 ## Custo de rodar com IA
 
 Preços oficiais (por 1 milhão de tokens):
 
-| Provedor | Entrada | Saída | Custo por PL classificado |
+| Provedor | Entrada | Saída | Custo por proposição |
 |---|---|---|---|
-| Claude Sonnet 5 | $2,00 | $10,00 | ~$0,004 a $0,012 |
-| Gemini 3.6 Flash (promocional até dez/2026) | $0,75 | $3,75 | ~$0,0016 a $0,0045 |
+| Claude Sonnet 5 | $2,00 | $10,00 | ~$0,015 a $0,03 |
+| Gemini 3.6 Flash (promocional até dez/2026) | $0,75 | $3,75 | ~$0,006 a $0,012 |
 
-Com o volume real observado (~3 PLs novos de saúde/dia, chegando a ~10-13 em
-picos), isso dá **~$0,15 a $3,60 por mês** dependendo do provedor — e o tier
-gratuito do Gemini (20 classificações/dia) já cobre a maior parte disso sem
-custo nenhum. Rodar o script (inclusive via tarefa agendada) não consome
-nenhum crédito da conversa com o Claude Code — as chamadas de IA são feitas
-diretamente pelo script Python com as chaves do `.env`, então rodar o
-histórico do ano inteiro custa só o que a API de IA cobrar, não "tokens" desta
-conversa.
+Esses valores são mais altos que os de antes de 26/11/2026 porque o prompt
+agora carrega o texto integral do projeto (até 24 mil caracteres, ~6 mil
+tokens) em vez de só a ementa. Com o volume real observado (~3 proposições
+novas de saúde por dia, chegando a ~10-13 em picos), isso dá **~$0,55 a $2,70
+por mês** dependendo do provedor.
+
+Rodar o script não consome crédito de nenhuma conversa com o Claude Code — as
+chamadas de IA saem direto do script Python com as chaves do `.env`.
 
 ## Classificação local com Ollama (sem chave, sem custo por token)
 
@@ -146,12 +163,16 @@ própria máquina.
 **Trade-offs a considerar:**
 - **Qualidade**: um modelo de 7-8B parâmetros é bom, mas não tão preciso
   quanto Claude/Gemini em casos ambíguos (ex: distinguir impacto direto vs.
-  indireto por demanda induzida — ver discussão no prompt de
+  indireto por demanda induzida — ver o prompt em
   [`src/classify.py`](src/classify.py)). Vale amostrar os resultados de vez
   em quando comparando com uma leitura manual.
-- **Velocidade**: bem mais lento que uma API na nuvem (segundos por PL em
-  vez de frações de segundo), mas sem rate limit e sem custo por chamada —
-  rodar um backfill grande localmente é questão de tempo, não de dinheiro.
+- **Contexto**: o texto integral é bem maior que a ementa. Confirme que o
+  modelo escolhido tem janela de contexto suficiente (qwen2.5 tem 32k tokens,
+  folgado pro teto de 24 mil caracteres do prompt).
+- **Velocidade**: bem mais lento que uma API na nuvem (segundos por
+  proposição em vez de frações de segundo), mas sem rate limit e sem custo
+  por chamada — rodar um backfill grande localmente é questão de tempo, não
+  de dinheiro.
 - **Hardware**: qwen2.5:7b-instruct roda bem em 16GB de RAM (ex: Apple
   Silicon M1/M2/M3). Modelos maiores (14B+) são mais precisos mas exigem
   mais memória — ver `OLLAMA_MODEL` no `.env.example` pra trocar.
@@ -166,87 +187,36 @@ Pra processar proposições mais antigas, não só as novas, é só aumentar
 `--dias` (a API da Câmara limita consultas a no máximo ~3 meses de diferença
 entre as datas, então o cliente já quebra automaticamente janelas maiores em
 blocos de até 90 dias). Use `--sem-ia` pra classificar só por heurística
-(grátis) num backfill grande, sem gastar cota de IA. Dois números de
-referência, já validados: o ano de 2026 (até 01/09) tem **1.055 PLs** no tema
-Saúde, dos quais **819 foram marcados relevantes** pela heurística.
+(grátis) num backfill grande, sem gastar cota de IA — mas note que sem IA não
+há resumo nem "o que muda", só a ementa e as palavras-chave.
 
-Pra rodar a IA em cima de tudo isso depois, os preços acima dão uma estimativa
-de **~$2 a $13** pro ano inteiro (1.055 PLs), dependendo do provedor — bem
-barato mesmo de uma vez só.
+Número de referência, já validado: o ano de 2026 (até 01/09) tem **1.055
+proposições** no tema Saúde na Câmara. Rodar a IA em cima de tudo isso,
+lendo o texto integral de cada uma, custa **~$6 a $30** dependendo do
+provedor.
 
-## Painel, países e "Meus salvos"
+## Painel e "Minhas salvas"
 
-O relatório publicado tem quatro páginas, montadas por `src/report.py` a
-partir dos templates/CSS/JS de `frontend/` (ver "Estrutura" abaixo) e
-publicadas juntas por `src/publish.py`:
+O painel tem quatro páginas, montadas por `src/report.py` a partir dos
+templates/CSS/JS de `frontend/` (ver "Estrutura" abaixo) e publicadas juntas
+por `src/publish.py`:
 
-- **`index.html`** — hub: um card por país (com total de PLs e destaque pro
-  mais relevante no momento — hoje, o com mais PLs de impacto alto), mais os
-  países pesquisados mas ainda sem coleta implementada, como "em breve" (ver
-  [EXPANSAO-INTERNACIONAL.md](EXPANSAO-INTERNACIONAL.md)). Clique num país
-  pra abrir o dashboard dele.
-- **`pais.html?p=BR`** (ou `?p=US`, `?p=CL`) — dashboard completo daquele
-  país: KPIs, gráficos, busca e filtros (nível, área, órgão, situação).
-  Quando o país tem mais de uma casa legislativa (Brasil: Câmara/Senado;
-  EUA: House/Senate; Chile: Cámara/Senado), aparece também um filtro de
-  casa. Cada card tem uma estrela (☆/★) pra marcar como salvo — clicável
-  sem abrir o card. Só a página do Brasil mostra o banner de monitoramento
-  institucional (ver abaixo).
-- **`noticias.html`** — monitoramento institucional, em três seções:
-  notícias do Brasil (Anvisa/Ministério da Saúde/ANS), agenda pública de
-  autoridades (Presidente + Ministro da Saúde/Ministro do MDIC/
-  diretor-presidente da Anvisa — ver abaixo), e **mudanças regulatórias das
-  agências de medicamentos da América Latina** (ver seção própria abaixo)
-  — ver `main.py` (`_coletar_e_classificar_noticias`/
-  `_coletar_e_classificar_agenda`) e os clientes
-  `src/anvisa_news_client.py`, `src/saude_news_client.py`,
-  `src/ans_news_client.py`, `src/agenda_presidente_client.py`,
-  `src/eagendas_client.py`.
-- **`salvos.html`** — só os PLs marcados, de qualquer país/casa, com os
-  mesmos busca/ordenação, mais exportação pra CSV e "Limpar todos".
+- **`index.html`** — proposições da Câmara e do Senado: KPIs, gráficos, busca
+  e filtros (casa, nível de impacto, área, órgão, situação). Cada registro tem
+  uma estrela pra marcar como salvo, clicável sem abrir o detalhe. Clicar no
+  registro abre a tela de detalhe com a leitura completa do projeto (ver "Por
+  que ler o texto inteiro" acima).
+- **`noticias.html`** — atos e publicações da Anvisa, do Ministério da Saúde e
+  da ANS, com busca e filtros por órgão e nível.
+- **`agenda.html`** — agenda pública das autoridades, navegável por
+  calendário: escolha os dias e veja quem se reuniu com quem, agrupado por
+  órgão. Mostra o detalhamento do compromisso e os participantes, que é onde
+  normalmente aparece o nome da empresa recebida.
+- **`salvos.html`** — só as proposições marcadas, com os mesmos
+  busca/ordenação, mais exportação pra CSV e "Limpar todas".
 
 O "salvo" fica gravado no `localStorage` do navegador, então é por
 pessoa/navegador, não por conta — não passa pelo servidor nem pelo banco.
-
-## Monitoramento regulatório — América Latina
-
-Adicionado em 11/09/2026 a pedido do usuário: rastrear mudanças regulatórias
-nas agências de medicamentos de 9 países latino-americanos. Diferente do
-monitoramento do Brasil (que também aceita sinal de agenda/estratégia), o
-critério aqui é mais estrito — só marca `relevante=true` quando a notícia é
-uma **mudança de norma de verdade** (nova resolução, exigência de registro,
-mudança de preço/cobertura), não fiscalização/recall/evento institucional de
-rotina (ver `_SYSTEM_PROMPT_MUDANCA_REGULATORIA` em `src/classify.py` e
-`classificar_mudanca_regulatoria()`). Por isso a maioria das notícias
-coletadas fica com `relevante=false` — é o comportamento esperado, não um
-bug (`--mostrar-todas` mostra tudo, incluindo o que foi descartado).
-
-Pesquisa de viabilidade em 11/09/2026 nos 9 países pedidos — status de cada
-um:
-
-| País | Agência | Status | Fonte usada |
-|---|---|---|---|
-| 🇦🇷 Argentina | ANMAT | ✅ implementado | scraping da página institucional (`src/anmat_client.py`) |
-| 🇵🇪 Peru | DIGEMID | ✅ implementado | feed RSS (`src/digemid_client.py`) |
-| 🇨🇱 Chile | ISP | ✅ implementado | feed RSS (`src/isp_chile_client.py`) |
-| 🇧🇴 Bolívia | AGEMED | ✅ implementado (via feed do Ministério da Saúde — AGEMED não publica feed próprio) | `src/minsalud_bolivia_client.py` |
-| 🇺🇾 Uruguai | MSP (Div. Avaliação Sanitária) | ✅ implementado | scraping da listagem de notícias (`src/msp_uruguay_client.py`) |
-| 🇲🇽 México | COFEPRIS | ❌ bloqueado | o site (gob.mx) tem proteção anti-bot ativa (challenge page) — não implementado, por política não tentamos contornar bloqueio anti-bot |
-| 🇪🇨 Equador | ARCSA | ❌ indisponível | site (controlsanitario.gob.ec) não respondeu (timeout de conexão) na pesquisa — pode estar fora do ar ou bloqueado pra esta rede; vale re-testar |
-| 🇨🇴 Colômbia | INVIMA | ⏳ não implementado | site parece ser uma SPA (conteúdo renderizado via JS), sem API/feed óbvio encontrado — precisa de mais investigação |
-| 🇵🇾 Paraguai | DINAVISA | ⏳ não implementado | página de notícias encontrada não trouxe conteúdo estruturado extraível na pesquisa — precisa de mais investigação |
-
-`src/rss_utils.py` é o helper compartilhado pelos três clientes baseados em
-feed RSS padrão (Peru, Chile, Bolívia). Argentina e Uruguai usam scraping
-por regex da página HTML (mesma técnica de
-`src/agenda_presidente_client.py`), porque não expõem feed/API.
-
-**Gotcha de TLS**: o site do ISP (Chile) manda uma cadeia de certificado
-incompleta (falta o intermediário) — `curl`/navegadores toleram porque
-buscam o intermediário sozinhos, mas o verificador padrão do Python não.
-Resolvido com a lib `truststore` (troca o verificador pelo nativo do SO,
-injetado no topo de `main.py`) — mais correto, não uma flexibilização de
-segurança.
 
 ## Agenda de autoridades — e-Agendas/CGU
 
@@ -278,61 +248,49 @@ ministros em densidade de reunião com empresa nomeada.
 
 **Precisa de `EAGENDAS_TOKEN`** no `.env` — diferente das outras chaves do
 projeto, esse é um **token pessoal**, vinculado à conta gov.br de quem
-gerou (não é um cadastro de app tipo Congress.gov). Gere em
-[eagendas.cgu.gov.br](https://eagendas.cgu.gov.br) depois de logar: menu do
-perfil → "Meus tokens" → gerar novo (só aparece uma vez). Sem essa
-variável, `eagendas_client.listar_novas()` simplesmente devolve lista
+gerou. Gere em [eagendas.cgu.gov.br](https://eagendas.cgu.gov.br) depois de
+logar: menu do perfil → "Meus tokens" → gerar novo (só aparece uma vez). Sem
+essa variável, `eagendas_client.listar_novas()` simplesmente devolve lista
 vazia, sem erro — o resto do Radar continua funcionando normalmente.
 
 A API identifica cada autoridade por um `apo_id` (a pessoa) vinculado a um
-`cargo_comissao_id` (o cargo em si). Os três `apo_id` usados hoje
-(`src/eagendas_client._AUTORIDADES`) foram resolvidos manualmente em
-18/09/2026 consultando `GET /orgaos?sigla=MS|MDIC|ANVISA` e depois
-`GET /agentes-publicos-obrigados?orgao_id=X&situacao=ativo` procurando o
-cargo "MINISTRO" ou "DIRETOR-PRESIDENTE". **Se a pessoa no cargo trocar**,
-o `apo_id` antigo para de aparecer como `situacao=ativo` — repita essa
-consulta pra achar o novo e atualize o dicionário (a docstring do módulo
-tem o passo a passo).
+`cargo_comissao_id` (o cargo em si). Os `apo_id` usados hoje
+(`src/eagendas_client._AUTORIDADES`) foram resolvidos manualmente
+consultando `GET /orgaos?sigla=MS|MDIC|ANVISA` e depois
+`GET /agentes-publicos-obrigados?orgao_id=X&situacao=ativo`. **Se a pessoa no
+cargo trocar**, o `apo_id` antigo para de aparecer como `situacao=ativo` —
+repita essa consulta pra achar o novo e atualize o dicionário (a docstring do
+módulo tem o passo a passo).
+
+**Gotcha de TLS**: alguns sites governamentais mandam uma cadeia de
+certificado incompleta (falta o intermediário) — `curl`/navegadores toleram
+porque buscam o intermediário sozinhos, mas o verificador padrão do Python
+não. Resolvido com a lib `truststore` (troca o verificador pelo nativo do SO,
+injetado no topo de `main.py`) — mais correto, não uma flexibilização de
+segurança.
 
 ## Limitações atuais / próximos passos
 
-- **EUA**: a listagem do Congress.gov filtra por data de *atualização*, não
-  de apresentação original (a API não documenta um filtro pra isso), e não
-  tem filtro de tema/assunto na consulta (só no detalhe de cada projeto) —
-  então o volume de candidatos avaliados por lá é bem maior que no Brasil.
-  Ver [`src/congress_client.py`](src/congress_client.py) pros detalhes.
-  **Precisa de `CONGRESS_API_KEY`** (grátis, ver "Instalação" acima) — sem
-  ela essa fonte é só pulada com um aviso; ainda não teve uma primeira
-  coleta rodada (aparece "Aguardando primeira coleta…" no painel até isso
-  acontecer).
-- **Chile**: o serviço de tramitação do Congresso não aceita consultar mais
-  de ~1 mês pra trás (`--dias` é limitado automaticamente a esse teto pra
-  essa fonte), então não dá pra fazer um backfill de histórico grande igual
-  se faz com Brasil/EUA — só acompanhamento do que vem daqui pra frente. O
-  documento original do projeto (mensagem/moção) costuma vir em `.doc`, não
-  PDF, então a classificação usa o título do projeto na maioria dos casos
-  (sem inteiro teor). Não precisa de chave/cadastro. Ver
-  [`src/chile_client.py`](src/chile_client.py) pros detalhes.
-- **Câmara/Senado (Brasil e EUA) não são deduplicados entre si.** Um projeto
-  que tramita nas duas casas aparece como dois registros separados (um por
-  casa) — decisão deliberada, pra manter câmara e senado sempre visíveis
+- **Câmara e Senado não são deduplicados entre si.** Um projeto que tramita
+  nas duas casas aparece como dois registros separados (um por casa) —
+  decisão deliberada, pra manter as duas casas sempre visíveis
   separadamente na interface, em vez de tentar (e errar) uma fusão
-  automática. **Chile é diferente**: como a fonte já acompanha o projeto ao
-  longo de toda a tramitação bicameral, ele aparece uma vez só, na casa
-  onde está atualmente.
-- **Filtro por tema depende da classificação da própria fonte**, que é ampla
-  (Brasil e EUA) ou inexistente (Chile, onde a fonte não filtra por tema
-  algum). É por isso que a heurística/IA reavaliam e podem marcar
-  `relevante=false` mesmo dentro de uma busca ampla — mas proposições que a
-  fonte não rotula como candidatas (Brasil/EUA) não entram na busca.
+  automática.
+- **O filtro por tema depende da classificação da própria fonte**, que é
+  ampla. É por isso que a heurística/IA reavaliam e podem marcar nível baixo
+  dentro de uma busca ampla — mas proposições que a Câmara não rotula no tema
+  Saúde não entram na busca.
 - **A heurística é grosseira**: detecta presença de termos, não entende
-  contexto — pode marcar como relevante algo que não é (falso positivo) com
-  mais frequência que a IA. É um piso de qualidade, não um substituto.
-- **PDFs escaneados sem camada de texto** (ou documentos em formato não-PDF,
-  caso do Chile) não têm o conteúdo extraído (cai de volta para a ementa/
-  título, que geralmente já é suficiente para classificar).
-- Outros países pesquisados (Argentina, Colômbia, Guatemala) ainda não têm
-  cliente de coleta — ver [EXPANSAO-INTERNACIONAL.md](EXPANSAO-INTERNACIONAL.md).
+  contexto — tende a super-detectar relevância. É um piso de qualidade, não
+  um substituto da IA. Sem IA não há resumo nem "o que muda": o painel cai de
+  volta pra ementa e avisa isso no rodapé do detalhe.
+- **PDFs escaneados sem camada de texto** não têm o conteúdo extraído; nesse
+  caso a classificação volta a usar só a ementa, e o rodapé do detalhe diz
+  que o inteiro teor não pôde ser extraído.
+- **O prompt trunca em 24 mil caracteres** o que vai pra IA (o banco guarda
+  até 60 mil). Projetos muito longos — códigos inteiros, por exemplo — têm o
+  fim do texto cortado; o articulado e a justificativa, que são o que decide a
+  classificação, vêm antes disso na esmagadora maioria dos casos.
 - Áreas de interesse (hoje: saúde/farma) estão no prompt de
   [`src/classify.py`](src/classify.py) e nas palavras-chave de
   [`src/heuristic_classify.py`](src/heuristic_classify.py) — para acompanhar
@@ -341,35 +299,27 @@ tem o passo a passo).
 ## Estrutura
 
 ```
-main.py                    orquestra a coleta (multi-fonte), classificação e o relatório
-src/paises.py              metadados de país/casa (nome, bandeira) usados na coleta e no painel
+main.py                    orquestra a coleta, classificação e o painel
 src/camara_client.py       chamadas à API da Câmara dos Deputados
 src/senado_client.py       chamadas à API do Senado Federal
-src/congress_client.py     chamadas à API do Congresso dos EUA (Congress.gov)
-src/chile_client.py        chamadas ao serviço de tramitação do Congresso do Chile
-src/anvisa_news_client.py  notícias da Anvisa (Plone REST API, sem chave)
-src/saude_news_client.py   notícias do Ministério da Saúde (sitemap de notícias, sem chave)
-src/ans_news_client.py     notícias da ANS (sitemap de notícias, sem chave)
-src/agenda_presidente_client.py  agenda pública do Presidente (gov.br/planalto, sem chave)
-src/rss_utils.py           helper compartilhado pros clientes de agência que usam feed RSS padrão
-src/anmat_client.py        notícias da ANMAT/Argentina (scraping da página institucional, sem chave)
-src/digemid_client.py      notícias da DIGEMID/Peru (RSS, sem chave)
-src/isp_chile_client.py    notícias do ISP/Chile (RSS, sem chave)
-src/minsalud_bolivia_client.py  notícias do Ministério da Saúde/AGEMED da Bolívia (RSS, sem chave)
-src/msp_uruguay_client.py  notícias do MSP/Uruguai (scraping da página de notícias, sem chave)
-src/pdf_extract.py         download e extração de texto do inteiro teor
-src/heuristic_classify.py  classificação por palavras-chave, PT/EN/ES (sem IA, sempre roda)
+src/anvisa_news_client.py  atos da Anvisa (Plone REST API, sem chave)
+src/saude_news_client.py   publicações do Ministério da Saúde (sitemap, sem chave)
+src/ans_news_client.py     publicações da ANS (sitemap, sem chave)
+src/agenda_presidente_client.py  agenda do Presidente (gov.br/planalto, sem chave)
+src/eagendas_client.py     agenda de 16 autoridades via API do e-Agendas/CGU (precisa de token)
+src/pdf_extract.py         download e extração do texto integral do inteiro teor
+src/heuristic_classify.py  classificação por palavras-chave (sem IA, sempre roda)
 src/classify.py            prompt e chamadas às APIs da Anthropic / Gemini / Ollama
-src/storage.py             persistência em SQLite (multi-país/multi-casa + notícias/agenda)
+src/storage.py             persistência em SQLite (proposições + atos + agenda)
 src/report.py              gera dados.js e monta o HTML das 4 páginas a partir de frontend/
 src/publish.py             publicação automática no GitHub Pages (copia pra docs/ + git push)
 frontend/                  HTML/CSS/JS de verdade do painel — sem framework, sem build step
-  estilos.css                 todo o CSS (tema claro/escuro, cards, modal, gráficos...)
-  helpers.js                  utilitários globais (salvos no localStorage, escape de HTML)
-  item-modal.js                card de PL + modal de detalhes (usado por pais.html/salvos.html)
-  hub.js / pais.js / noticias.js / salvos.js   lógica de cada página
+  estilos.css                 todo o CSS (tema claro/escuro, registros, modal, gráficos...)
+  helpers.js                  utilitários globais (salvos, escape, transições, KPIs)
+  item-modal.js               registro de proposição + tela de detalhe
+  brasil.js / noticias.js / agenda.js / salvos.js   lógica de cada página
   _base.html / _modal.html    casca compartilhada (topbar, container, modal, footer)
-  *.body.html                 conteúdo específico de cada página (hub/pais/noticias/salvos)
+  *.body.html                 conteúdo específico de cada página
 ```
 
 `src/report.py` só faz duas coisas: converte as linhas do banco pro JSON de

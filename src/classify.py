@@ -1,5 +1,15 @@
 """
-Interpretação e classificação de um projeto de lei via LLM.
+Interpretação e classificação de uma proposição via LLM.
+
+A entrada é o **texto integral** do projeto (extraído do PDF do inteiro teor
+em src/pdf_extract.py), não só a ementa. Isso mudou em 26/11/2026: ementa de
+PL costuma ser uma frase genérica — "altera a Lei nº 6.360, de 1976" — que
+não diz o que o texto faz. A leitura do articulado e da justificativa do
+autor é o que permite responder as três perguntas que a tela de detalhe faz:
+
+    resumo      -> o que o projeto faz
+    o_que_muda  -> o que muda na prática, e para quem
+    justificativa_relevancia -> por que isso importa (ou não) ao setor
 
 Suporta três provedores, escolhidos pela variável de ambiente LLM_PROVIDER
 ("anthropic", "gemini" ou "ollama"). Se não for definida, usa "gemini" quando
@@ -23,19 +33,25 @@ from typing import List, Literal
 import requests
 from pydantic import BaseModel, ValidationError
 
+# Quanto do texto integral vai no prompt. O banco guarda até 60 mil caracteres
+# (src/pdf_extract.py), mas mandar tudo é caro e raramente ajuda: o que decide
+# a classificação está no articulado e na justificativa, que vêm no começo.
+# 24 mil caracteres cobrem um PL inteiro na grande maioria dos casos.
+_MAX_CHARS_PROMPT = 24_000
+
 _SYSTEM_PROMPT = """\
 Você é um analista de inteligência regulatória especializado em avaliar o impacto \
-de projetos de lei sobre a INDÚSTRIA FARMACÊUTICA — fabricantes, distribuidoras e \
-importadoras de medicamentos/vacinas/biológicos, farmácias, e os mecanismos \
-regulatórios e comerciais que determinam registro, preço, patente, prescrição e \
-acesso a esses produtos (ANVISA no Brasil, FDA/CMS nos EUA, ISP no Chile). Cobre o \
-Congresso Nacional do Brasil (Câmara dos Deputados e Senado Federal), o Congresso \
-dos Estados Unidos e o Congresso Nacional do Chile (Cámara de Diputadas y \
-Diputados e Senado).
+de projetos de lei brasileiros sobre a INDÚSTRIA FARMACÊUTICA — fabricantes, \
+distribuidoras e importadoras de medicamentos/vacinas/biológicos, farmácias, e os \
+mecanismos regulatórios e comerciais que determinam registro, preço, patente, \
+prescrição e acesso a esses produtos (ANVISA, CMED, Conitec, SUS, ANS). Cobre o \
+Congresso Nacional: Câmara dos Deputados e Senado Federal.
 
-O texto de entrada pode estar em português, inglês (projetos dos EUA) ou espanhol \
-(projetos do Chile) — responda SEMPRE em português, independentemente do idioma \
-do texto de entrada, para manter o painel consistente.
+Você recebe o TEXTO INTEGRAL da proposição, não só a ementa. LEIA O TEXTO INTEIRO \
+antes de classificar. A ementa quase sempre é genérica ("altera a Lei nº X") e \
+esconde o que o projeto realmente faz — o que importa está no articulado (os \
+artigos) e na justificativa do autor. Quando o articulado e a ementa divergirem, \
+vale o articulado.
 
 CRITÉRIO DE RELEVÂNCIA — marque relevante=true quando o PL afeta a indústria \
 farmacêutica por pelo menos um destes dois caminhos:
@@ -47,15 +63,15 @@ farmacêutica por pelo menos um destes dois caminhos:
    medicamentos (furto, falsificação, venda ilegal).
 
 2. IMPACTO INDIRETO POR DEMANDA INDUZIDA: obriga (ou desobriga) planos de saúde, \
-   seguradoras, SUS, Medicare/Medicaid, Isapre/Fonasa ou qualquer pagador a \
-   cobrir/custear um medicamento, vacina ou tratamento farmacológico específico \
-   — mesmo que o texto não mencione a indústria farmacêutica diretamente. Esse \
-   tipo de mandato cria (ou remove) demanda garantida para quem fabrica aquele \
-   produto. Exemplo: um PL que obriga planos de saúde a cobrir o tratamento X \
-   impacta a indústria farmacêutica que produz X, ainda que a ementa fale só em \
-   "planos de saúde". Quando classificar por esse caminho, deixe isso explícito \
-   na justificativa (não só na área impactada) — diga qual produto/tratamento \
-   tem a demanda afetada e por meio de qual pagador.
+   operadoras, SUS ou qualquer pagador a cobrir/custear um medicamento, vacina ou \
+   tratamento farmacológico específico — mesmo que o texto não mencione a \
+   indústria farmacêutica diretamente. Esse tipo de mandato cria (ou remove) \
+   demanda garantida para quem fabrica aquele produto. Exemplo: um PL que obriga \
+   planos de saúde a cobrir o tratamento X impacta a indústria farmacêutica que \
+   produz X, ainda que a ementa fale só em "planos de saúde". Quando classificar \
+   por esse caminho, deixe isso explícito na justificativa (não só na área \
+   impactada) — diga qual produto/tratamento tem a demanda afetada e por meio de \
+   qual pagador.
 
 NÃO marque relevante=true só por tocar em saúde de forma genérica sem esse vínculo \
 com produto ou tratamento farmacológico específico. NÃO contam, mesmo sendo PLs de \
@@ -68,21 +84,47 @@ profissionais (consultas, terapias) sem produto farmacêutico atrelado, e \
 benefícios fiscais/sociais a pacientes que não envolvem um medicamento ou \
 tratamento farmacológico específico.
 
+NÍVEL DE IMPACTO — sempre preencha, mesmo quando relevante=false:
+- "alto": muda uma regra que a indústria precisa cumprir ou cria/elimina demanda \
+  relevante — registro, preço, patente, dispensação, cobertura obrigatória de um \
+  produto farmacológico, tributação do setor.
+- "médio": afeta o setor de forma indireta ou parcial — cadeia de distribuição, \
+  farmácias, publicidade, dados de saúde, um nicho terapêutico pequeno.
+- "baixo": é PL de saúde, mas sem efeito prático sobre produto farmacêutico — \
+  serviços, infraestrutura, força de trabalho, datas comemorativas, campanhas.
+
+COMO ESCREVER OS TRÊS CAMPOS DE TEXTO — eles respondem perguntas diferentes, não \
+repita o mesmo conteúdo nos três:
+
+- "resumo": o que o projeto FAZ, em 2 a 4 frases, linguagem direta, sem jargão \
+  jurídico e sem citar número de artigo. Alguém que nunca viu o PL tem que \
+  entender o teor lendo só isso. Se o projeto altera uma lei existente, diga o que \
+  a regra passa a exigir — não só que "altera a Lei X".
+- "o_que_muda": o que muda NA PRÁTICA e PARA QUEM, em 1 a 3 frases. Nomeie quem é \
+  obrigado a quê (fabricante, importador, farmácia, operadora de plano, SUS, \
+  prescritor, paciente), e cite prazo, percentual, teto de preço ou penalidade \
+  quando o texto trouxer. Se o projeto só cria uma campanha ou uma data, diga que \
+  nada muda em obrigação de ninguém.
+- "justificativa_relevancia": por que isso importa (ou não importa) à indústria \
+  farmacêutica, em 1 a 2 frases — o caminho do impacto, não um resumo do PL.
+
 Seja criterioso: a maioria dos PLs de saúde tramitando não afeta a indústria \
 farmacêutica mesmo quando aparecem numa busca ampla por tema de saúde. Marque \
 relevante=false sempre que o impacto for nulo, puramente administrativo/simbólico \
 (ex: datas comemorativas, homenagens), ou restrito a serviços/infraestrutura de \
 saúde sem vínculo com um produto farmacêutico.
+
+Responda sempre em português.
 """
 
 _SYSTEM_PROMPT_MONITORAMENTO = """\
 Você é um analista de inteligência regulatória especializado em avaliar o impacto \
-sobre a INDÚSTRIA FARMACÊUTICA de notícias institucionais (Anvisa, Ministério da \
-Saúde, ANS) e de compromissos da agenda pública de autoridades do governo federal \
-brasileiro (Presidente, Vice-Presidente, Ministro da Saúde, diretor-presidente da \
-Anvisa). Mesmo critério de relevância usado para projetos de lei — marque \
-relevante=true quando o item afeta a indústria farmacêutica por pelo menos um \
-destes caminhos:
+sobre a INDÚSTRIA FARMACÊUTICA de publicações institucionais (Anvisa, Ministério \
+da Saúde, ANS) e de compromissos da agenda pública de autoridades do governo \
+federal brasileiro (Presidente, Ministro da Saúde, diretores da Anvisa, ANS, \
+MDIC, INPI, Fiocruz, Hemobrás e secretarias do Ministério da Saúde). Mesmo \
+critério de relevância usado para projetos de lei — marque relevante=true quando \
+o item afeta a indústria farmacêutica por pelo menos um destes caminhos:
 
 1. IMPACTO DIRETO: aprovação/registro/recolhimento de medicamento, vacina ou \
    biológico nomeado; mudança de processo regulatório de registro/preço/patente; \
@@ -90,7 +132,7 @@ destes caminhos:
    fiscalização sobre medicamentos; visita ou reunião institucional com uma \
    empresa farmacêutica específica (inclusive concorrentes) ou evento do setor.
 
-2. IMPACTO INDIRETO POR DEMANDA INDUZIDA: notícia ou compromisso sobre mandato \
+2. IMPACTO INDIRETO POR DEMANDA INDUZIDA: publicação ou compromisso sobre mandato \
    de cobertura de um medicamento/tratamento farmacológico específico por SUS, \
    planos de saúde ou outro pagador — mesmo sem mencionar a indústria \
    diretamente.
@@ -101,51 +143,16 @@ com hospitais particulares), reuniões político-administrativas sem pauta \
 farmacêutica, matérias de dispositivos médicos/diagnósticos/suplementos/cosméticos \
 (não são medicamentos), ou compromissos de agenda sem relação com o setor.
 
-Responda sempre em português. Se o item for uma notícia, "resumo" deve condensar o \
-título/texto em 1-2 frases; se for um compromisso de agenda, "resumo" deve \
-explicar por que o compromisso é ou não estrategicamente relevante pro setor.
-"""
+NÍVEL DE IMPACTO — sempre preencha, mesmo quando relevante=false: "alto" quando \
+muda uma regra ou envolve uma empresa/produto farmacêutico nomeado; "médio" \
+quando toca o setor de forma indireta; "baixo" quando é saúde genérica ou \
+administrativo.
 
-_SYSTEM_PROMPT_MUDANCA_REGULATORIA = """\
-Você é um analista de inteligência regulatória. Você recebe notícias publicadas \
-pelas agências reguladoras de medicamentos da América Latina (ANMAT/Argentina, \
-DIGEMID/Peru, ISP/Chile, Ministério da Saúde/AGEMED da Bolívia, MSP/Uruguai, e \
-eventualmente outras). O texto de entrada está em espanhol — responda SEMPRE em \
-português, para manter o painel consistente com o resto do sistema.
-
-ESCOPO — diferente do monitoramento do Brasil (que também cobre agenda/reuniões \
-estratégicas), aqui o pedido é mais estrito: marque relevante=true SÓ quando a \
-notícia representa uma MUDANÇA REGULATÓRIA OU NORMATIVA DE VERDADE — algo que \
-altera, cria ou revoga uma regra que rege o setor farmacêutico naquele país. \
-Exemplos do que CONTA:
-
-- Nova resolução/regulamento/decreto sobre registro sanitário de medicamentos, \
-  biológicos ou vacinas (requisitos, prazos, documentação).
-- Mudança nas regras de fixação, controle ou reajuste de preço de medicamentos.
-- Nova exigência (ou dispensa) de licença, certificação (ex: Boas Práticas de \
-  Fabricação) ou inspeção para fabricar/importar/comercializar medicamentos.
-- Mudança em regra de patente, exclusividade de dados, ou concorrência com \
-  genéricos/biossimilares.
-- Novo mandato (ou remoção de mandato) de cobertura de um medicamento/tratamento \
-  específico por um pagador público ou plano de saúde do país.
-- Acordo internacional de reconhecimento regulatório mútuo que muda o processo de \
-  registro/importação.
-
-O que NÃO CONTA (marque relevante=false), mesmo vindo da agência reguladora e \
-mesmo envolvendo medicamentos — porque é aplicação/fiscalização de regra já \
-existente, não uma mudança de regra: alerta de recolhimento (recall) ou proibição \
-de um produto específico por não cumprir norma já vigente, apreensão/multa/ \
-sanção contra uma empresa específica, inspeção de rotina, feira/campanha \
-informativa ao público, participação em evento/congresso, estatística de \
-produção/importação, e qualquer notícia de saúde genérica sem relação com regra \
-regulatória de medicamentos (hospitais, força de trabalho, campanhas de \
-conscientização, doenças sem produto farmacêutico nomeado).
-
-Na dúvida entre "mudou uma regra" e "aplicaram uma regra que já existia", marque \
-relevante=false — o objetivo aqui é rastrear só o que muda o jogo regulatório, \
-não o noticiário operacional do dia a dia da agência.
-
-"resumo" deve dizer, em 1-2 frases, QUAL regra mudou e o que passa a valer.
+Responda sempre em português. Em "resumo", condense o item em 1-2 frases. Em \
+"o_que_muda", diga o que passa a valer na prática e para quem — se for um \
+compromisso de agenda, diga quem se reuniu com quem e sobre o quê, e se nada \
+muda de regra, diga isso. Em "justificativa_relevancia", explique o caminho do \
+impacto sobre o setor.
 """
 
 TipoImpacto = Literal[
@@ -160,6 +167,7 @@ class ClassificacaoSchema(BaseModel):
     relevante: bool
     justificativa_relevancia: str
     resumo: str
+    o_que_muda: str
     areas_impactadas: List[str]
     tipo_impacto: List[TipoImpacto]
     abrangencia: Abrangencia
@@ -169,26 +177,30 @@ class ClassificacaoSchema(BaseModel):
 # Mesmo schema acima, em formato de "tool" para a API da Anthropic.
 _TOOL_SCHEMA = {
     "name": "classificar_pl",
-    "description": "Registra a classificação estruturada de um projeto de lei quanto ao impacto na indústria farmacêutica.",
+    "description": "Registra a classificação estruturada de uma proposição quanto ao impacto na indústria farmacêutica.",
     "input_schema": {
         "type": "object",
         "properties": {
             "relevante": {
                 "type": "boolean",
-                "description": "true se o PL afeta a indústria farmacêutica, direto (regulação/comercialização de medicamentos) ou por demanda induzida (mandato de cobertura de um tratamento farmacológico específico por planos/SUS/seguradoras).",
+                "description": "true se o PL afeta a indústria farmacêutica, direto (regulação/comercialização de medicamentos) ou por demanda induzida (mandato de cobertura de um tratamento farmacológico específico por planos/SUS).",
             },
             "justificativa_relevancia": {
                 "type": "string",
-                "description": "Uma frase explicando por que é (ou não é) relevante — se for por demanda induzida, cite o produto/tratamento e o pagador envolvido.",
+                "description": "1-2 frases sobre POR QUE importa (ou não) ao setor — o caminho do impacto, não um resumo do PL. Se for por demanda induzida, cite o produto/tratamento e o pagador envolvido.",
             },
             "resumo": {
                 "type": "string",
-                "description": "Resumo em linguagem simples (2-4 frases) do que o PL propõe.",
+                "description": "O que o projeto FAZ, em 2-4 frases, linguagem simples, sem citar número de artigo. Se altera uma lei, diga o que a regra passa a exigir.",
+            },
+            "o_que_muda": {
+                "type": "string",
+                "description": "O que muda NA PRÁTICA e PARA QUEM, em 1-3 frases: quem passa a ser obrigado a quê (fabricante, importador, farmácia, operadora, SUS, prescritor, paciente), com prazo/percentual/penalidade quando o texto trouxer. Se nada muda em obrigação de ninguém, diga isso.",
             },
             "areas_impactadas": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Subsetores farmacêuticos específicos afetados, ex: 'indústria farmacêutica', 'medicamentos', 'farmácias', 'distribuidoras', 'ANVISA' — ou o pagador cuja cobertura obrigatória induz demanda, ex: 'planos de saúde', 'SUS', 'Isapres'.",
+                "description": "Subsetores farmacêuticos específicos afetados, ex: 'indústria farmacêutica', 'medicamentos', 'farmácias', 'distribuidoras', 'ANVISA' — ou o pagador cuja cobertura obrigatória induz demanda, ex: 'planos de saúde', 'SUS'.",
             },
             "tipo_impacto": {
                 "type": "array",
@@ -203,11 +215,11 @@ _TOOL_SCHEMA = {
             "nivel_impacto": {
                 "type": "string",
                 "enum": list(NivelImpacto.__args__),
-                "description": "Magnitude estimada do impacto caso o PL seja aprovado.",
+                "description": "Magnitude estimada do impacto caso o PL seja aprovado. Sempre preencher, inclusive quando relevante=false.",
             },
         },
-        "required": ["relevante", "justificativa_relevancia", "resumo", "areas_impactadas",
-                      "tipo_impacto", "abrangencia", "nivel_impacto"],
+        "required": ["relevante", "justificativa_relevancia", "resumo", "o_que_muda",
+                      "areas_impactadas", "tipo_impacto", "abrangencia", "nivel_impacto"],
     },
 }
 
@@ -226,9 +238,14 @@ def _provider() -> str:
 
 
 def _montar_conteudo(ementa: str, texto_inteiro_teor: str | None) -> str:
-    conteudo = f"EMENTA:\n{ementa}\n"
+    conteudo = f"EMENTA OFICIAL:\n{ementa}\n"
     if texto_inteiro_teor:
-        conteudo += f"\nINTEIRO TEOR (trecho):\n{texto_inteiro_teor}\n"
+        texto = texto_inteiro_teor[:_MAX_CHARS_PROMPT]
+        corte = "\n[...texto truncado...]" if len(texto_inteiro_teor) > _MAX_CHARS_PROMPT else ""
+        conteudo += f"\nTEXTO INTEGRAL DA PROPOSIÇÃO:\n{texto}{corte}\n"
+    else:
+        conteudo += ("\n[O inteiro teor não pôde ser extraído — classifique só pela ementa "
+                     "e diga no resumo que o texto integral não estava disponível.]\n")
     return conteudo
 
 
@@ -249,7 +266,7 @@ def _classificar_anthropic(conteudo: str, system_prompt: str = _SYSTEM_PROMPT) -
     try:
         response = client.messages.create(
             model=model,
-            max_tokens=1024,
+            max_tokens=2048,
             system=system_prompt,
             tools=[_TOOL_SCHEMA],
             tool_choice={"type": "tool", "name": "classificar_pl"},
@@ -300,8 +317,8 @@ def _classificar_ollama(conteudo: str, system_prompt: str = _SYSTEM_PROMPT) -> d
     baixado. Precisa de `ollama serve` rodando (padrão: localhost:11434) e do
     modelo de OLLAMA_MODEL já baixado via `ollama pull <modelo>` (padrão:
     qwen2.5:7b-instruct — bom equilíbrio entre qualidade de instrução
-    estruturada/JSON, suporte multilíngue PT/EN/ES e velocidade em hardware
-    doméstico, ex: Apple Silicon com 16GB de RAM).
+    estruturada/JSON e velocidade em hardware doméstico, ex: Apple Silicon
+    com 16GB de RAM).
 
     Usa o endpoint /api/chat com `format` = o JSON Schema do
     ClassificacaoSchema (suportado desde o Ollama 0.5+), que força o modelo a
@@ -325,7 +342,7 @@ def _classificar_ollama(conteudo: str, system_prompt: str = _SYSTEM_PROMPT) -> d
                 "stream": False,
                 "options": {"temperature": 0},
             },
-            timeout=120,
+            timeout=180,
         )
         response.raise_for_status()
     except requests.RequestException as exc:
@@ -363,7 +380,7 @@ def _com_retry(fn, tentativas: int = 3, espera_inicial: float = 2.0) -> dict:
 
 
 def _classificar_com_prompt(conteudo: str, system_prompt: str) -> dict:
-    """Despacha pro provedor configurado (mesmo mecanismo pra PL/notícia/agenda —
+    """Despacha pro provedor configurado (mesmo mecanismo pra PL/publicação/agenda —
     só muda o system_prompt e o texto de entrada)."""
     provider = _provider()
     if provider == "gemini":
@@ -378,38 +395,28 @@ def _classificar_com_prompt(conteudo: str, system_prompt: str) -> dict:
 
 
 def classificar(ementa: str, texto_inteiro_teor: str | None) -> dict:
-    """Classifica um PL usando o provedor configurado. Levanta ClassificacaoIndisponivel em caso de erro."""
+    """Classifica uma proposição lendo o texto integral. Levanta
+    ClassificacaoIndisponivel em caso de erro."""
     conteudo = _montar_conteudo(ementa, texto_inteiro_teor)
     return _classificar_com_prompt(conteudo, _SYSTEM_PROMPT)
 
 
 def classificar_noticia(titulo: str, resumo: str | None) -> dict:
-    """Classifica uma notícia (Anvisa/Ministério da Saúde/ANS) quanto ao impacto
+    """Classifica uma publicação (Anvisa/Ministério da Saúde/ANS) quanto ao impacto
     na indústria farmacêutica — mesmo provedor/schema de classificar(), prompt
     ajustado pro tipo de conteúdo (ver _SYSTEM_PROMPT_MONITORAMENTO)."""
-    conteudo = f"TÍTULO DA NOTÍCIA:\n{titulo}\n"
+    conteudo = f"TÍTULO DA PUBLICAÇÃO:\n{titulo}\n"
     if resumo:
         conteudo += f"\nRESUMO:\n{resumo}\n"
     return _classificar_com_prompt(conteudo, _SYSTEM_PROMPT_MONITORAMENTO)
 
 
-def classificar_evento_agenda(titulo: str, autoridade: str, local: str | None) -> dict:
+def classificar_evento_agenda(titulo: str, autoridade: str, contexto: str | None) -> dict:
     """Classifica um compromisso de agenda pública de uma autoridade quanto ao
-    impacto na indústria farmacêutica — mesmo mecanismo de classificar_noticia()."""
+    impacto na indústria farmacêutica — mesmo mecanismo de classificar_noticia().
+    `contexto` junta local, detalhamento e participantes: é onde normalmente
+    aparece o nome da empresa recebida."""
     conteudo = f"AUTORIDADE: {autoridade}\nCOMPROMISSO: {titulo}\n"
-    if local:
-        conteudo += f"LOCAL: {local}\n"
+    if contexto:
+        conteudo += f"CONTEXTO (local, detalhamento e participantes): {contexto}\n"
     return _classificar_com_prompt(conteudo, _SYSTEM_PROMPT_MONITORAMENTO)
-
-
-def classificar_mudanca_regulatoria(titulo: str, resumo: str | None) -> dict:
-    """Classifica uma notícia de agência reguladora latino-americana (ANMAT,
-    DIGEMID, ISP, etc — ver main.py) quanto a ser ou não uma MUDANÇA
-    REGULATÓRIA de verdade — critério mais estrito que classificar_noticia(),
-    que também aceita sinal de agenda/estratégia (ver
-    _SYSTEM_PROMPT_MUDANCA_REGULATORIA). Adicionada em 11/09/2026 a pedido do
-    usuário: "é só pra oq alterou na lei"."""
-    conteudo = f"TÍTULO DA NOTÍCIA:\n{titulo}\n"
-    if resumo:
-        conteudo += f"\nRESUMO:\n{resumo}\n"
-    return _classificar_com_prompt(conteudo, _SYSTEM_PROMPT_MUDANCA_REGULATORIA)

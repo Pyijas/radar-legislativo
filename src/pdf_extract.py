@@ -8,7 +8,12 @@ from pypdf import PdfReader
 
 _TIMEOUT = 30
 _MAX_BYTES = 20 * 1024 * 1024  # 20 MB — proteção contra PDFs anormalmente grandes
-_MAX_CHARS = 15_000  # limite de texto enviado ao modelo, para controlar custo/latência
+# O texto passou a ser gravado no banco (ver src/storage.py), então vale
+# guardar o projeto inteiro: a justificativa do autor, que é onde se explica o
+# que o texto pretende, costuma vir depois do articulado. Quem envia à IA é
+# que trunca (ver src/classify.py) — aqui o limite só protege contra PDF
+# anormalmente grande.
+_MAX_CHARS = 60_000
 
 
 def extrair_texto(url_inteiro_teor: str | None) -> str | None:

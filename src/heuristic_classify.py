@@ -5,19 +5,15 @@ Serve como camada sempre disponível e 100% gratuita: roda mesmo sem nenhuma
 chave de API configurada, e também como fallback quando a IA falha (rate
 limit, sem crédito, fora do ar). É deliberadamente mais grosseira que a
 classificação por IA — não entende contexto, só detecta a presença de termos
-na ementa/inteiro teor — então tende a super-detectar relevância. Serve para
-nunca deixar o relatório vazio, não para substituir de vez a IA.
-
-Suporta português (idioma="pt", padrão — Câmara/Senado), inglês
-(idioma="en" — Congresso dos EUA) e espanhol (idioma="es" — Congresso do
-Chile), com três dicionários de termos independentes.
+no texto — então tende a super-detectar relevância. Serve para nunca deixar o
+painel vazio, não para substituir de vez a IA.
 """
 from __future__ import annotations
 
 import re
 
 # padrão (regex, case-insensitive) -> área impactada
-_AREAS_PT = {
+_AREAS = {
     r"farmac[êe]utic": "Indústria farmacêutica",
     r"medicamento": "Medicamentos",
     r"\bANVISA\b": "ANVISA / regulação sanitária",
@@ -36,7 +32,7 @@ _AREAS_PT = {
 }
 
 # padrão -> tipo de impacto (mesmos rótulos usados pela classificação por IA)
-_TIPO_IMPACTO_PT = {
+_TIPO_IMPACTO = {
     r"tribut|imposto|isen[çc][ãa]o fiscal": "tributário",
     r"regulament|registro sanit[áa]rio|\bANVISA\b": "regulatório",
     r"trabalh|jornada|empregad": "trabalhista",
@@ -44,75 +40,6 @@ _TIPO_IMPACTO_PT = {
     r"or[çc]ament|gasto p[úu]blico|\bSUS\b": "orçamentário/gasto público",
     r"\bpaciente|consumidor|direito": "direitos do paciente/consumidor",
 }
-
-# Equivalentes em inglês, pro Congresso dos EUA. Os rótulos de saída ficam em
-# português (mesmo vocabulário do restante do painel) — só o texto de entrada
-# e os termos buscados é que são em inglês.
-_AREAS_EN = {
-    r"pharmac(y|eutical)": "Indústria farmacêutica",
-    r"\bdrug(s)?\b|medication": "Medicamentos",
-    r"\bFDA\b|food and drug administration": "FDA / regulação sanitária",
-    r"health insurance|\bmedicare\b|\bmedicaid\b": "Planos de saúde",
-    r"insurer|health plan": "Operadoras de saúde",
-    r"hospital": "Hospitais",
-    r"public health": "Saúde pública",
-    r"\bpharmacy\b|\bpharmacies\b": "Farmácias",
-    r"vaccin": "Imunização",
-    r"medical (device|supply|supplies)": "Insumos de saúde",
-    r"physician|\bnurse(s)?\b|health (care )?provider": "Profissionais de saúde",
-    r"\bpatient": "Direitos do paciente",
-    r"medical device": "Dispositivos médicos",
-    r"telehealth|telemedicine": "Telemedicina",
-}
-
-_TIPO_IMPACTO_EN = {
-    r"\btax\b|taxation|tax exemption": "tributário",
-    r"regulat|\bFDA\b|licensure": "regulatório",
-    r"labor|employment|workforce": "trabalhista",
-    r"competition|market|antitrust|monopoly": "concorrencial",
-    r"appropriation|federal spending|\bbudget\b|medicare|medicaid": "orçamentário/gasto público",
-    r"\bpatient|consumer|\bright(s)?\b": "direitos do paciente/consumidor",
-}
-
-# Equivalentes em espanhol, pro Congresso do Chile. Inclui termos específicos
-# do sistema de saúde chileno (Isapres/Fonasa/ISP) sem paralelo direto no
-# Brasil ou nos EUA — Isapres em particular é um tema politicamente quente no
-# Chile (seguradoras de saúde privadas em reforma judicial/legislativa desde
-# 2022), então vale a pena captar mesmo não tendo equivalente nos outros
-# dicionários. Rótulos de saída seguem em português, como nos outros dois.
-_AREAS_ES = {
-    r"farmac[eé]utic": "Indústria farmacêutica",
-    r"medicamento": "Medicamentos",
-    r"\bISP\b|instituto de salud p[uú]blica": "ISP / regulação sanitária",
-    r"\bFONASA\b": "FONASA / seguro público de saúde",
-    r"\bISAPRE(S)?\b": "Isapres / planos de saúde privados",
-    r"plan(es)? de salud": "Planos de saúde",
-    r"hospital": "Hospitais",
-    r"salud p[uú]blica|sistema de salud": "Saúde pública",
-    r"\bfarmacia(s)?\b": "Farmácias",
-    r"vacuna": "Imunização",
-    r"insumo(s)? (m[eé]dico|hospitalario|farmac[eé]utico)": "Insumos de saúde",
-    r"m[eé]dico(s)?|enfermer|profesional(es)? de la salud": "Profissionais de saúde",
-    r"\bpaciente": "Direitos do paciente",
-    r"dispositivo(s)? m[eé]dico": "Dispositivos médicos",
-    r"telemedicina|telesalud": "Telemedicina",
-}
-
-_TIPO_IMPACTO_ES = {
-    r"tribut|impuesto|exenci[oó]n (tributaria|fiscal)": "tributário",
-    r"reglament|registro sanitario|\bISP\b": "regulatório",
-    r"trabaj|jornada laboral|empleador": "trabalhista",
-    r"competencia|mercado|monopolio": "concorrencial",
-    r"presupuest|gasto p[uú]blico|\bFONASA\b": "orçamentário/gasto público",
-    r"\bpaciente|consumidor|derecho": "direitos do paciente/consumidor",
-}
-
-_DICIONARIOS = {
-    "pt": (_AREAS_PT, _TIPO_IMPACTO_PT),
-    "en": (_AREAS_EN, _TIPO_IMPACTO_EN),
-    "es": (_AREAS_ES, _TIPO_IMPACTO_ES),
-}
-
 
 # Empresas e entidades do setor farmacêutico citadas nominalmente.
 #
@@ -126,29 +53,28 @@ _ENTIDADES_FARMA = (
     r"eurofarma|\bEMS\b|novamed|hypera|neo ?qu[íi]mica|ach[ée]\b|cristália|cristalia|"
     r"libbs|blau|uni[ãa]o qu[íi]mica|prati[- ]?donaduzzi|biolab|apsen|mantecorp|"
     r"cimed|medley|\bgerm[ée]d\b|legrand|zodiac|farmoqu[íi]mica|\bsupera\b|vitamedic|"
-    r"ourofino|teuto|nova ?qu[íi]mica|hal[ée]x|eurofarma|bergamo|"
+    r"ourofino|teuto|nova ?qu[íi]mica|hal[ée]x|bergamo|"
     r"pfizer|novartis|sandoz|roche|astrazeneca|astra ?zeneca|novo ?nordisk|"
     r"sanofi|\bgsk\b|glaxo|johnson|janssen|\bmsd\b|merck|abbott|abbvie|bayer|"
     r"takeda|amgen|biogen|\blilly\b|boehringer|servier|\bteva\b|dr\.? ?reddy|"
     r"zydus|viatris|organon|moderna|biontech|astellas|daiichi|\bucb\b|alexion|"
     r"cellera|\bcsl\b|behring|fresenius|bionovis|\bbiomm\b|orygen|"
     r"wockhardt|bahiafarma|samsung bioepis|biocon|\bibmp\b|aspen|"
-    r"abifina|febrafar|anvisa.?dinavisa|"
+    r"abifina|febrafar|"
     r"hemobr[áa]s|butantan|bio-?manguinhos|farmanguinhos|fiocruz|"
     r"interfarma|sindusfarma|alanac|pr[óo] ?gen[ée]ricos|abrafarma|abiquifi|"
     r"abimip|grupo farmabrasil|farmabrasil|abradimex|abcfarma"
 )
 
 
-def classificar(ementa: str, texto_inteiro_teor: str | None, idioma: str = "pt") -> dict:
+def classificar(ementa: str, texto_inteiro_teor: str | None) -> dict:
     """Classificação por palavras-chave. Determinística, gratuita, nunca levanta erro."""
-    areas_dict, tipos_dict = _DICIONARIOS.get(idioma, _DICIONARIOS["pt"])
     base = f"{ementa or ''}\n{texto_inteiro_teor or ''}"
 
-    areas = sorted({rotulo for padrao, rotulo in areas_dict.items() if re.search(padrao, base, re.IGNORECASE)})
-    tipos = sorted({rotulo for padrao, rotulo in tipos_dict.items() if re.search(padrao, base, re.IGNORECASE)})
+    areas = sorted({rotulo for padrao, rotulo in _AREAS.items() if re.search(padrao, base, re.IGNORECASE)})
+    tipos = sorted({rotulo for padrao, rotulo in _TIPO_IMPACTO.items() if re.search(padrao, base, re.IGNORECASE)})
 
-    entidade = re.search(_ENTIDADES_FARMA, base, re.IGNORECASE) if idioma == "pt" else None
+    entidade = re.search(_ENTIDADES_FARMA, base, re.IGNORECASE)
     if entidade and "Indústria farmacêutica" not in areas:
         areas.append("Indústria farmacêutica")
         areas.sort()
@@ -174,7 +100,10 @@ def classificar(ementa: str, texto_inteiro_teor: str | None, idioma: str = "pt")
     return {
         "relevante": relevante,
         "justificativa_relevancia": justificativa,
-        "resumo": None,  # sem IA não há como resumir com confiança — o relatório cai de volta para a ementa
+        # Sem IA não há como resumir nem dizer o que muda com confiança — o
+        # painel cai de volta para a ementa e para o título oficial.
+        "resumo": None,
+        "o_que_muda": None,
         "areas_impactadas": areas,
         "tipo_impacto": tipos or ["outro"],
         "abrangencia": "setorial amplo" if len(areas) >= 3 else "nicho específico",

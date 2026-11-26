@@ -13,23 +13,56 @@
       </div>
       <h2 id="modalTitulo"></h2>
       <div class="item-meta" id="modalMeta"></div>
-      <p class="modal-resumo" id="modalResumo"></p>
-      <div class="modal-just" id="modalJust" hidden></div>
-      <div class="modal-section" id="modalAreasWrap" hidden>
-        <h4>Áreas impactadas</h4>
-        <div class="tags" id="modalAreas"></div>
+
+      <!-- As três perguntas que a leitura do texto integral responde, na ordem
+           em que alguém as faz ao abrir um projeto que não conhece. Ver o
+           prompt em src/classify.py, que escreve um campo para cada uma. -->
+      <div class="leitura" id="modalLeituraWrap" hidden>
+        <section class="leitura-bloco" id="modalResumoWrap">
+          <h4>O que o projeto faz</h4>
+          <p class="modal-resumo" id="modalResumo"></p>
+        </section>
+        <section class="leitura-bloco" id="modalMudaWrap" hidden>
+          <h4>O que muda na prática</h4>
+          <p id="modalMuda"></p>
+        </section>
+        <section class="leitura-bloco destaque" id="modalJustWrap" hidden>
+          <h4>Por que importa</h4>
+          <p id="modalJust"></p>
+        </section>
       </div>
-      <div class="modal-section" id="modalTiposWrap" hidden>
-        <h4>Tipo de impacto</h4>
-        <div class="tags" id="modalTipos"></div>
+
+      <details class="modal-ementa" id="modalEmentaWrap" hidden>
+        <summary>Ementa oficial</summary>
+        <p id="modalEmenta"></p>
+      </details>
+
+      <div class="modal-grade">
+        <div class="modal-section" id="modalAreasWrap" hidden>
+          <h4>Áreas impactadas</h4>
+          <div class="tags" id="modalAreas"></div>
+        </div>
+        <div class="modal-section" id="modalTiposWrap" hidden>
+          <h4>Tipo de impacto</h4>
+          <div class="tags" id="modalTipos"></div>
+        </div>
+        <div class="modal-section" id="modalAbrangenciaWrap" hidden>
+          <h4>Abrangência</h4>
+          <p id="modalAbrangencia"></p>
+        </div>
+        <div class="modal-section" id="modalSituacaoWrap" hidden>
+          <h4>Situação</h4>
+          <p id="modalSituacao"></p>
+        </div>
+        <div class="modal-section" id="modalAutoresWrap" hidden>
+          <h4>Autoria</h4>
+          <p id="modalAutores"></p>
+        </div>
       </div>
-      <div class="modal-section" id="modalAbrangenciaWrap" hidden>
-        <h4>Abrangência</h4>
-        <p id="modalAbrangencia"></p>
-      </div>
-      <div class="modal-section" id="modalAutoresWrap" hidden>
-        <h4>Autoria</h4>
-        <p id="modalAutores"></p>
-      </div>
+
+      <footer class="modal-rodape">
+        <p class="modal-proveniencia" id="modalProveniencia"></p>
+        <div class="modal-links" id="modalLinks"></div>
+      </footer>
     </div>
   </div>

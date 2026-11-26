@@ -720,7 +720,14 @@ footer a { color: var(--ink-2); }
   border: 1px solid var(--rule-strong);
   border-radius: 4px;
   box-shadow: var(--shadow-modal);
-  padding: 1.75rem 1.9rem 2rem;
+  padding: 0 1.9rem 2rem;
+  /* O painel é o próprio container de rolagem, não o backdrop: desde que ele
+     passou a trazer a leitura completa do projeto (resumo, o que muda, por que
+     importa, ementa), passa fácil da altura da tela. `overscroll-behavior`
+     impede que a rolagem vaze pro fundo ao chegar na ponta. */
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   transform: translateY(12px) scale(.985);
   opacity: 0;
   transition: transform .32s var(--ease), opacity .24s var(--ease);
@@ -732,7 +739,12 @@ footer a { color: var(--ink-2); }
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  padding-bottom: 1rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  margin: 0 -1.9rem;
+  padding: 1.6rem 1.9rem 1rem;
   border-bottom: 1px solid var(--rule);
 }
 .modal-top-left { display: flex; align-items: center; gap: 0.85rem; }
@@ -768,16 +780,91 @@ footer a { color: var(--ink-2); }
   color: var(--ink);
   margin: 1.1rem 0;
 }
-.modal-just {
-  font-size: 0.88rem;
-  line-height: 1.65;
-  color: var(--ink-2);
+/* As três perguntas da leitura do texto integral (ver frontend/_modal.html).
+   Separadas por fio, sem caixa: cada bloco é uma resposta, e a hierarquia
+   vem do tamanho do texto, não de molduras empilhadas. */
+.leitura { margin: 1.2rem 0 0.4rem; }
+.leitura-bloco { border-top: 1px solid var(--rule); padding: 1.05rem 0 0.2rem; }
+.leitura-bloco:first-child { border-top: 0; padding-top: 0; }
+.leitura-bloco h4 {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 0.5rem;
+  font-weight: 500;
+}
+.leitura-bloco p { margin: 0; font-size: 0.95rem; line-height: 1.68; color: var(--ink-2); }
+.leitura-bloco .modal-resumo { margin: 0; }
+.leitura-bloco.destaque {
+  border-top: 0;
   border-left: 2px solid var(--accent);
   background: var(--accent-wash);
-  padding: 0.8rem 1rem;
-  margin: 1.2rem 0;
+  padding: 0.85rem 1.05rem;
+  margin-top: 1.05rem;
   border-radius: 0 3px 3px 0;
 }
+.leitura-bloco.destaque p { font-size: 0.88rem; line-height: 1.65; }
+
+.modal-ementa {
+  border-top: 1px solid var(--rule);
+  padding-top: 0.9rem;
+  margin: 1.1rem 0 0;
+}
+.modal-ementa > summary {
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  list-style: none;
+}
+.modal-ementa > summary::-webkit-details-marker { display: none; }
+.modal-ementa > summary::after { content: " +"; }
+.modal-ementa[open] > summary::after { content: " −"; }
+.modal-ementa > summary:hover { color: var(--accent); }
+.modal-ementa p {
+  margin: 0.7rem 0 0;
+  font-size: 0.86rem;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+/* Em duas colunas no desktop: são cinco rótulos curtos, e empilhados eles
+   empurravam o rodapé (links e procedência) pra fora da primeira tela. */
+.modal-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0 1.6rem;
+  margin-top: 0.4rem;
+}
+
+.modal-rodape {
+  border-top: 1px solid var(--rule);
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+}
+.modal-proveniencia {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+.modal-links { display: flex; flex-wrap: wrap; gap: 1.1rem; margin-top: 0.8rem; }
+.modal-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.modal-links a:hover { border-bottom-color: currentColor; }
+.modal-links .ico { width: 0.95em; height: 0.95em; }
+
 .modal-section { margin: 1.3rem 0; }
 .modal-section h4 {
   font-family: var(--mono);
@@ -933,12 +1020,25 @@ body.modal-open { overflow: hidden; }
   align-items: center;
   gap: 0.35rem;
 }
+.mon-card .resumo,
+.mon-card .muda,
 .mon-card .justificativa {
-  margin: 0;
+  margin: 0.5rem 0 0;
   font-size: 0.88rem;
   line-height: 1.6;
   color: var(--ink-2);
   max-width: 80ch;
+}
+/* O resumo é o teor do ato; "o que muda" é a consequência prática e vem em
+   seguida, destacado por um fio; a justificativa fecha, em corpo menor,
+   porque é a leitura de relevância e não o fato. */
+.mon-card .muda {
+  border-left: 2px solid var(--rule-strong);
+  padding-left: 0.75rem;
+}
+.mon-card .justificativa {
+  font-size: 0.82rem;
+  color: var(--ink-3);
 }
 .monitor-vazio {
   padding: 2.5rem 0;
@@ -1211,10 +1311,30 @@ body.modal-open { overflow: hidden; }
 a.titulo { border-bottom: 1px solid transparent; transition: border-color .2s var(--ease); }
 a.titulo:hover { border-bottom-color: var(--rule-strong); }
 .compromisso .local,
+.compromisso .detalhe,
+.compromisso .participantes,
 .compromisso .porque {
   grid-column: 2;
   max-width: 74ch;
 }
+.compromisso .detalhe {
+  margin: 0.45rem 0 0;
+  font-size: 0.87rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+/* Nome e cargo de cada servidor presente — o sinal mais útil da agenda é
+   quem estava na sala, então vai legível, mas sem competir com o assunto. */
+.compromisso .participantes {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--ink-3);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.compromisso .participantes .ico { flex: none; margin-top: 0.2em; }
 .compromisso .local {
   font-family: var(--mono);
   font-size: 0.66rem;

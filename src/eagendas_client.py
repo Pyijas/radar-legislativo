@@ -151,6 +151,13 @@ def listar_novas(dias: int) -> list[dict]:
         compromissos = corpo.get("resposta", {}).get("compromissos", [])
         for c in compromissos:
             titulo = c.get("assunto") or c.get("tipo_compromisso") or "Compromisso"
+            # participantes_publicos traz nome e cargo de cada servidor presente,
+            # e `detalhamento` costuma identificar quem veio de fora (muitas vezes
+            # é lá que aparece o nome da empresa). Antes isso era descartado.
+            participantes = "; ".join(
+                " — ".join(filter(None, [p.get("apo_nome"), p.get("cargo")]))
+                for p in (c.get("participantes_publicos") or [])
+            )
             registros.append({
                 "autoridade": info["autoridade"],
                 "cargo": info["cargo"],
@@ -159,6 +166,8 @@ def listar_novas(dias: int) -> list[dict]:
                 "data": _iso(c.get("data_inicio")),
                 "horario": c.get("hora_inicio") or "",
                 "titulo": titulo,
+                "detalhamento": (c.get("detalhamento") or "").strip(),
+                "participantes": participantes,
                 "local": c.get("local") or "",
                 "url_origem": _URL_PUBLICA,
             })

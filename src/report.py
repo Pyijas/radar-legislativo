@@ -2,15 +2,11 @@
 Geração do painel HTML — quatro páginas estáticas compartilhando os mesmos
 dados via dados.js e a mesma lógica de card/modal:
 
-  index.html     hub: escolha de país (com contagem de PLs e destaque pro
-                 mais relevante no momento), mais os países pesquisados mas
-                 ainda não implementados, como "em breve".
-  pais.html      dashboard completo de um país (?p=BR, ?p=US, ...), com
-                 filtro por casa legislativa quando o país tem mais de uma
-                 (Câmara/Senado no Brasil, House/Senate nos EUA).
-  noticias.html  monitoramento institucional do Brasil: notícias da Anvisa/
-                 Ministério da Saúde/ANS + agenda pública do Presidente.
-  salvos.html    só os PLs marcados pelo usuário, de qualquer país/casa.
+  index.html     proposições da Câmara e do Senado, com filtro por casa,
+                 nível de impacto, área e situação.
+  noticias.html  atos e publicações da Anvisa, do Ministério da Saúde e da ANS.
+  agenda.html    agenda pública das autoridades, navegável por calendário.
+  salvos.html    só as proposições marcadas pelo usuário.
 
 O HTML/CSS/JS de verdade vive em arquivos próprios dentro de frontend/ (na
 raiz do projeto) — este módulo NÃO tem CSS/JS embutido em strings Python.
@@ -27,8 +23,6 @@ from datetime import datetime
 from pathlib import Path
 from string import Template
 
-from src import paises
-
 REPO_URL = "https://github.com/Pyijas/radar-legislativo"
 
 _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
@@ -38,16 +32,7 @@ _ARQUIVOS_ESTATICOS = [
 ]
 _CHART_CDN_TPL = '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>\n'
 
-# --- Escopo do painel -------------------------------------------------------
-# Em 18/09/2026 o usuário pediu pra deixar só o Brasil no ar ("retira tudo dos
-# outros países por enquanto, deixa off"). A coleta e a classificação de EUA,
-# Chile e das agências reguladoras latino-americanas continuam implementadas e
-# funcionando (ver main.py) — o que muda é só o que sai daqui pro dados.js.
-# Pra religar: acrescente os códigos/fontes nos dois conjuntos abaixo — a
-# página do país e a seção da América Latina saíram do frontend, então voltar
-# ao modo multi-país pede também restaurar frontend/hub.* do histórico do git.
-_PAISES_ATIVOS = {"BR"}
-_FONTES_NOTICIA_ATIVAS = {"anvisa", "saude", "ans"}
+_CASA_LABEL = {"camara": "Câmara dos Deputados", "senado": "Senado Federal"}
 
 
 def _parse_lista(valor):
@@ -62,30 +47,29 @@ def _parse_lista(valor):
 
 
 def _rotulo_pl(l: dict) -> str:
-    if l["pais"] == "US":
-        # aqui "ano" guarda o número do Congresso (ex: 119), não um ano-calendário
-        return f"{l['sigla_tipo']} {l['numero']} ({l['ano']}º Congresso)"
-    if l["pais"] == "CL":
-        # "numero" já é o boletim completo (ex: "8654-15"), sem separação por ano
-        return f"{l['sigla_tipo']} {l['numero']}"
     return f"{l['sigla_tipo']} {l['numero']}/{l['ano']}"
 
 
 def _linha_para_dado(l: dict) -> dict:
-    """Converte uma linha do SQLite pro formato compacto consumido pelo JS do relatório."""
-    pais_info = paises.PAISES.get(l["pais"], {})
-    casa_label = pais_info.get("casas", {}).get(l["casa"], l["casa"])
+    """Converte uma linha do SQLite pro formato compacto consumido pelo JS do
+    painel. `ementa` e `resumo` vão separados de propósito: a ementa é o texto
+    oficial, o resumo é a leitura do texto integral feita pela IA — a tela de
+    detalhe mostra os dois, porque divergirem é informação."""
     return {
         "id": l["chave"],
-        "pais": l["pais"],
         "casa": l["casa"],
-        "casaLabel": casa_label,
+        "casaLabel": _CASA_LABEL.get(l["casa"], l["casa"]),
         "pl": _rotulo_pl(l),
         "data": (l["data_apresentacao"] or "")[:10],
         "url": l["url_origem"] or "",
+        "urlTexto": l["url_inteiro_teor"] or "",
         "ementa": l["ementa"] or "",
         "resumo": l["resumo"] or l["ementa"] or "",
+        "oQueMuda": l["o_que_muda"] or "",
         "justificativa": l["justificativa_relevancia"] or "",
+        # quantos caracteres do projeto foram efetivamente lidos — a tela de
+        # detalhe usa isso pra dizer se o resumo saiu do texto todo ou só da ementa
+        "charsTexto": len(l["texto_inteiro_teor"] or ""),
         "nivel": l["nivel_impacto"],
         "abrangencia": l["abrangencia"] or "",
         "areas": _parse_lista(l["areas_impactadas"]),
@@ -102,26 +86,21 @@ _FONTE_NOTICIA_LABEL = {
     "anvisa": "Anvisa",
     "saude": "Ministério da Saúde",
     "ans": "ANS",
-    # Agências reguladoras da América Latina — coletadas e classificadas, mas
-    # fora do painel por ora (ver _FONTES_NOTICIA_ATIVAS).
-    "anmat": "ANMAT · Argentina",
-    "digemid": "DIGEMID · Peru",
-    "isp_cl": "ISP · Chile",
-    "minsalud_bo": "AGEMED · Bolívia",
-    "msp_uy": "MSP · Uruguai",
 }
 
 
 def _linha_noticia_para_dado(n: dict) -> dict:
-    """Mesma ideia de _linha_para_dado(), mas pra notícias institucionais
-    (Anvisa/Ministério da Saúde/ANS — ver src/anvisa_news_client.py e
-    afins). Formato mais simples que o de PL: não tem casa/tramitação."""
+    """Mesma ideia de _linha_para_dado(), mas pra atos e publicações
+    institucionais (Anvisa/Ministério da Saúde/ANS — ver
+    src/anvisa_news_client.py e afins). Formato mais simples que o de PL: não
+    tem casa nem tramitação."""
     return {
         "id": n["chave"],
         "fonte": n["fonte"],
         "fonteLabel": _FONTE_NOTICIA_LABEL.get(n["fonte"], n["fonte"]),
         "titulo": n["titulo"] or "",
         "resumo": n["resumo_ia"] or n["resumo"] or n["titulo"] or "",
+        "oQueMuda": n["o_que_muda"] or "",
         "justificativa": n["justificativa_relevancia"] or "",
         "nivel": n["nivel_impacto"],
         "areas": _parse_lista(n["areas_impactadas"]),
@@ -133,16 +112,19 @@ def _linha_noticia_para_dado(n: dict) -> dict:
 
 
 def _linha_evento_para_dado(e: dict) -> dict:
-    """Mesma ideia, pra eventos de agenda pública de autoridades (ver
-    src/agenda_presidente_client.py)."""
+    """Mesma ideia, pra compromissos de agenda pública de autoridades (ver
+    src/eagendas_client.py e src/agenda_presidente_client.py)."""
     return {
         "id": e["chave"],
         "autoridade": e["autoridade"] or "",
         "cargo": e["cargo"] or "",
-        "orgao": (e["orgao"] if "orgao" in e.keys() else "") or "",
+        "orgao": e["orgao"] or "",
         "titulo": e["titulo"] or "",
         "local": e["local"] or "",
+        "detalhamento": e["detalhamento"] or "",
+        "participantes": e["participantes"] or "",
         "resumo": e["resumo_ia"] or e["titulo"] or "",
+        "oQueMuda": e["o_que_muda"] or "",
         "justificativa": e["justificativa_relevancia"] or "",
         "nivel": e["nivel_impacto"],
         "areas": _parse_lista(e["areas_impactadas"]),
@@ -219,23 +201,17 @@ def _nav(atual: str) -> str:
 
 def gerar_html(linhas: list, caminho: str | Path, noticias: list | None = None,
                 eventos_agenda: list | None = None) -> Path:
-    """Gera as três páginas do painel — dashboard do Brasil em `caminho`
-    (index.html), noticias.html e salvos.html ao lado — e copia os arquivos
-    estáticos de frontend/ pra junto delas. Retorna o caminho do index, que é
-    o que main.py abre no navegador e publish.py copia como entrada do site.
-
-    Só o Brasil entra no painel (ver _PAISES_ATIVOS/_FONTES_NOTICIA_ATIVAS):
-    as linhas de EUA/Chile e das agências latino-americanas são filtradas
-    aqui, não na consulta — assim continuam no banco, prontas pra voltar."""
+    """Gera as quatro páginas do painel — proposições em `caminho`
+    (index.html), e noticias.html, agenda.html e salvos.html ao lado — e copia
+    os arquivos estáticos de frontend/ pra junto delas. Retorna o caminho do
+    index, que é o que main.py abre no navegador e publish.py copia como
+    entrada do site."""
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     _copiar_estaticos(caminho.parent)
 
-    dados = [_linha_para_dado(l) for l in linhas if l["pais"] in _PAISES_ATIVOS]
-    dados_noticias = [
-        _linha_noticia_para_dado(n) for n in (noticias or [])
-        if n["fonte"] in _FONTES_NOTICIA_ATIVAS
-    ]
+    dados = [_linha_para_dado(l) for l in linhas]
+    dados_noticias = [_linha_noticia_para_dado(n) for n in (noticias or [])]
     dados_agenda = [_linha_evento_para_dado(e) for e in (eventos_agenda or [])]
     dados_json = json.dumps(dados, ensure_ascii=False).replace("</", "<\\/")
     noticias_json = json.dumps(dados_noticias, ensure_ascii=False).replace("</", "<\\/")
@@ -262,8 +238,7 @@ def gerar_html(linhas: list, caminho: str | Path, noticias: list | None = None,
 
 
 def _gerar_brasil_html(caminho: Path, gerado_em: str, versao: str) -> Path:
-    """Dashboard de proposições do Brasil — é a página inicial desde
-    18/09/2026 (antes o index era um hub de escolha de país)."""
+    """Dashboard de proposições da Câmara e do Senado — página inicial."""
     topbar = f'<span class="live"><span class="pulse"></span>{gerado_em}</span>' + _nav("brasil")
     scripts_antes = (
         _CHART_CDN_TPL
@@ -281,8 +256,7 @@ def _gerar_brasil_html(caminho: Path, gerado_em: str, versao: str) -> Path:
 
 def _gerar_noticias_html(caminho: Path, gerado_em: str, versao: str) -> Path:
     """Atos e publicações da Anvisa, do Ministério da Saúde e da ANS. A
-    agenda das autoridades saiu daqui em 18/09/2026 — ver
-    _gerar_agenda_html()."""
+    agenda das autoridades fica em página própria — ver _gerar_agenda_html()."""
     topbar = f'<span class="live"><span class="pulse"></span>{gerado_em}</span>' + _nav("noticias")
     doc = _pagina(
         "noticias", titulo="Atos e publicações — Radar Legislativo",
@@ -295,8 +269,8 @@ def _gerar_noticias_html(caminho: Path, gerado_em: str, versao: str) -> Path:
 
 def _gerar_agenda_html(caminho: Path, gerado_em: str, versao: str) -> Path:
     """Agenda pública das autoridades em página própria, com calendário de
-    seleção de dias — pedido do usuário em 18/09/2026: dentro da lista de
-    notícias ela confundia, porque agenda se navega por data."""
+    seleção de dias: dentro da lista de publicações ela confundia, porque
+    agenda se navega por data."""
     topbar = f'<span class="live"><span class="pulse"></span>{gerado_em}</span>' + _nav("agenda")
     doc = _pagina(
         "agenda", titulo="Agenda das autoridades — Radar Legislativo",
