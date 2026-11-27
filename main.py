@@ -29,7 +29,7 @@ Uso:
     python main.py                      # últimos 7 dias
     python main.py --dias 2             # só ontem e hoje
     python main.py --fontes camara      # só uma das casas
-    python main.py --tipos PL,PLP,MPV   # tipos de proposição (só afeta a Câmara)
+    python main.py --tipos PL,PLP       # restringe os tipos (só afeta a Câmara)
     python main.py --export relatorio.csv
     python main.py --mostrar-todas      # inclui os marcados como não relevantes
     python main.py --sem-navegador      # não abre o relatório automaticamente
@@ -83,8 +83,13 @@ _CASA_LABEL = {"camara": "Câmara dos Deputados", "senado": "Senado Federal"}
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Radar Legislativo — Saúde/Farma (Brasil)")
     p.add_argument("--dias", type=int, default=7, help="janela de dias a partir de hoje (padrão: 7)")
-    p.add_argument("--tipos", type=str, default="PL,PLP",
-                   help="tipos de proposição, separados por vírgula — só afeta a Câmara (padrão: PL,PLP)")
+    # MPV entrou em 27/11/2026: medida provisória vale no dia em que sai, sem
+    # esperar tramitação, e é o instrumento clássico de mexer em tributo, preço
+    # e programa de compra — para o setor farmacêutico pesa mais que um PL.
+    # PLV é o projeto de lei de conversão que nasce dela.
+    p.add_argument("--tipos", type=str, default="PL,PLP,MPV,PLV",
+                   help="tipos de proposição, separados por vírgula — só afeta a Câmara "
+                        "(padrão: PL,PLP,MPV,PLV)")
     p.add_argument("--fontes", type=str, default=",".join(_CASAS),
                    help="casas a coletar: camara, senado (padrão: as duas)")
     p.add_argument("--export", type=str, default=None, help="caminho de arquivo .csv para exportar o relatório")
@@ -108,13 +113,10 @@ def parse_args() -> argparse.Namespace:
 # ------------------------------------------------------------- proposições --
 
 def _coletar_camara(dias: int, tipos: list[str]) -> list[dict]:
-    cod_tema = camara_client.find_cod_tema("Saúde")
-    if cod_tema is None:
-        console.print("[red]Câmara: não foi possível localizar o código do tema 'Saúde'.[/red]")
-        return []
-
+    # Sem filtro de tema: o Radar lê tudo e decide pela leitura, não pelo rótulo
+    # da fonte. O tema é guardado como metadado — ver camara_client.get_temas().
     with console.status("Buscando proposições na API da Câmara dos Deputados..."):
-        proposicoes = camara_client.list_novas_proposicoes(dias, cod_tema, tipos)
+        proposicoes = camara_client.list_novas_proposicoes(dias, None, tipos)
 
     novas = [p for p in proposicoes if not storage.ja_processada("camara", p["id"])]
     console.print(f"Câmara: [bold]{len(proposicoes)}[/bold] proposições no período, "
@@ -125,6 +127,7 @@ def _coletar_camara(dias: int, tipos: list[str]) -> list[dict]:
         try:
             detalhe = camara_client.get_detalhe(p["id"])
             autores = camara_client.get_autores(p["id"])
+            temas = camara_client.get_temas(p["id"])
             url_inteiro_teor = detalhe.get("urlInteiroTeor")
             texto = pdf_extract.extrair_texto(url_inteiro_teor)
             status = detalhe.get("statusProposicao") or {}
@@ -136,6 +139,7 @@ def _coletar_camara(dias: int, tipos: list[str]) -> list[dict]:
                 "numero": str(detalhe.get("numero", p.get("numero"))),
                 "ano": detalhe.get("ano", p.get("ano")),
                 "ementa": detalhe.get("ementa", "") or "",
+                "temas": temas,
                 "texto_inteiro_teor": texto,
                 "data_apresentacao": detalhe.get("dataApresentacao", p.get("dataApresentacao")),
                 "autores": ", ".join(autores),
@@ -166,7 +170,10 @@ def _coletar_senado(dias: int, tipos: list[str]) -> list[dict]:
     for m in novas:
         try:
             texto = pdf_extract.extrair_texto(m.get("url_inteiro_teor"))
-            registros.append({**m, "casa": "senado", "texto_inteiro_teor": texto})
+            # O /processo do Senado não traz classificação na listagem (ela vem
+            # num request por matéria, e chega com atraso de um dia nas mais
+            # recentes) — por ora, sem temas desse lado.
+            registros.append({**m, "casa": "senado", "temas": [], "texto_inteiro_teor": texto})
         except Exception as exc:
             console.print(f"[red]Senado: erro ao processar matéria {m.get('id_externo')}:[/red] {exc}")
     return registros

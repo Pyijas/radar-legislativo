@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS proposicoes (
     numero TEXT,
     ano INTEGER,
     ementa TEXT,
+    temas TEXT,
     texto_inteiro_teor TEXT,
     data_apresentacao TEXT,
     autores TEXT,
@@ -119,12 +120,29 @@ CREATE TABLE IF NOT EXISTS eventos_agenda (
 """
 
 
+# Colunas acrescentadas depois que já havia banco em uso. CREATE TABLE IF NOT
+# EXISTS não altera tabela existente, então sem isto o banco de quem já rodava
+# o Radar ficaria sem a coluna nova e o INSERT quebraria.
+_MIGRACOES = {
+    "proposicoes": {"temas": "TEXT"},
+}
+
+
+def _migrar(conn: sqlite3.Connection) -> None:
+    for tabela, colunas in _MIGRACOES.items():
+        existentes = {r[1] for r in conn.execute(f"PRAGMA table_info({tabela})")}
+        for coluna, tipo in colunas.items():
+            if coluna not in existentes:
+                conn.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}")
+
+
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.execute(_SCHEMA)
     conn.execute(_SCHEMA_NOTICIAS)
     conn.execute(_SCHEMA_AGENDA)
+    _migrar(conn)
     return conn
 
 
@@ -148,7 +166,7 @@ def _gravar(conn, tabela: str, campos: list[str], registro: dict) -> None:
 
 _CAMPOS_PROPOSICAO = [
     "chave", "casa", "id_externo", "sigla_tipo", "numero", "ano", "ementa",
-    "texto_inteiro_teor", "data_apresentacao", "autores", "url_origem",
+    "temas", "texto_inteiro_teor", "data_apresentacao", "autores", "url_origem",
     "url_inteiro_teor", "ia_disponivel", "fonte_classificacao", "relevante",
     "resumo", "o_que_muda", "justificativa_relevancia", "areas_impactadas",
     "tipo_impacto", "abrangencia", "nivel_impacto", "ultima_tramitacao_data",

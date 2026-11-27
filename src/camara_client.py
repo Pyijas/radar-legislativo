@@ -50,11 +50,23 @@ def find_cod_tema(nome_tema: str) -> int | None:
 
 def list_novas_proposicoes(
     dias: int,
-    cod_tema: int,
+    cod_tema: int | None = None,
     siglas_tipo: list[str] | None = None,
 ) -> list[dict]:
     """
-    Lista proposições apresentadas nos últimos `dias` dias, filtradas por tema.
+    Lista proposições apresentadas nos últimos `dias` dias.
+
+    cod_tema: filtra pelo tema da Câmara. **Hoje passamos None** — o Radar lê
+    tudo e decide pela leitura do texto, não pelo rótulo da fonte. Até 27/11/2026
+    passávamos codTema=Saúde, e isso descartava 181 dos 242 PL/PLP de setembro
+    sem ninguém ver: um projeto sobre preço ou patente de medicamento que a
+    Câmara tivesse rotulado como "Economia" nunca chegava ao painel. O parâmetro
+    continua aqui porque a Câmara o aceita e ele é útil para medir, mas filtrar
+    a coleta por ele é esconder o que se perdeu.
+
+    (Uma amostra de 75 dos 181 descartados, com o inteiro teor baixado e varrido,
+    não achou nenhum com conteúdo farmacêutico — o rótulo da Câmara é bom. Mas
+    "bom" não é "auditável": sem ler, não há como saber.)
 
     siglas_tipo: ex. ["PL", "PLP"]. Se None, traz todos os tipos de proposição.
 
@@ -73,10 +85,11 @@ def list_novas_proposicoes(
         params: dict[str, Any] = {
             "dataApresentacaoInicio": inicio_bloco.isoformat(),
             "dataApresentacaoFim": fim_bloco.isoformat(),
-            "codTema": cod_tema,
             "ordem": "DESC",
             "ordenarPor": "id",  # API só aceita ordenar por 'id' (não por dataApresentacao)
         }
+        if cod_tema is not None:
+            params["codTema"] = cod_tema
         if siglas_tipo:
             params["siglaTipo"] = siglas_tipo
         for item in _get_all_pages("/proposicoes", params):
@@ -96,3 +109,16 @@ def get_detalhe(id_proposicao: int) -> dict:
 def get_autores(id_proposicao: int) -> list[str]:
     data = _get(f"/proposicoes/{id_proposicao}/autores")
     return [a.get("nome", "") for a in data.get("dados", []) if a.get("nome")]
+
+
+def get_temas(id_proposicao: int) -> list[str]:
+    """Temas que a Câmara atribuiu à proposição (ex: "Saúde", "Direito Civil").
+
+    Guardamos como metadado, não como filtro: serve para rotear a leitura
+    (tema Saúde merece o modelo mais caro) e para conferir depois o que o
+    rótulo da fonte estava deixando de fora — ver list_novas_proposicoes()."""
+    try:
+        data = _get(f"/proposicoes/{id_proposicao}/temas")
+    except requests.RequestException:
+        return []
+    return [t.get("tema", "") for t in data.get("dados", []) if t.get("tema")]

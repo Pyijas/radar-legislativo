@@ -64,6 +64,9 @@ def _linha_para_dado(l: dict) -> dict:
         "url": l["url_origem"] or "",
         "urlTexto": l["url_inteiro_teor"] or "",
         "ementa": l["ementa"] or "",
+        # rótulos que a própria Câmara deu à proposição. Metadado, não filtro:
+        # a coleta não usa mais o tema para descartar (ver camara_client).
+        "temas": _parse_lista(l["temas"]),
         "resumo": l["resumo"] or l["ementa"] or "",
         "oQueMuda": l["o_que_muda"] or "",
         "justificativa": l["justificativa_relevancia"] or "",

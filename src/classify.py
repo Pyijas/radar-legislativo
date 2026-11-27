@@ -290,7 +290,16 @@ def _classificar_anthropic(conteudo: str, system_prompt: str = _SYSTEM_PROMPT) -
         response = client.messages.create(
             model=model,
             max_tokens=2048,
-            system=system_prompt,
+            # cache_control no fim do system prompt: o prompt e o schema são
+            # idênticos em toda chamada e respondem por ~75% dos tokens de
+            # entrada de uma rodada (medido em 27/11/2026 sobre um mês real).
+            # Marcando-os como cacheáveis, a partir da segunda chamada eles
+            # custam leitura de cache em vez de entrada nova — a conta do mês
+            # cai pela metade. O que varia (ementa e texto) fica fora do bloco
+            # cacheado, no `messages`, como tem de ser: o prefixo precisa ser
+            # byte a byte igual para o cache valer.
+            system=[{"type": "text", "text": system_prompt,
+                     "cache_control": {"type": "ephemeral"}}],
             tools=[_TOOL_SCHEMA],
             tool_choice={"type": "tool", "name": "classificar_pl"},
             messages=[{"role": "user", "content": conteudo}],
