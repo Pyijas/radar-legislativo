@@ -39,13 +39,18 @@ def publicar(relatorio_html: Path) -> tuple[bool, str]:
     try:
         _DOCS.mkdir(parents=True, exist_ok=True)
         origem = Path(relatorio_html)
-        pares = [
-            (origem, _DOCS / "index.html"),
-            (origem.parent / "noticias.html", _DOCS / "noticias.html"),
-            (origem.parent / "agenda.html", _DOCS / "agenda.html"),
-            (origem.parent / "salvos.html", _DOCS / "salvos.html"),
-            (origem.parent / "dados.js", _DOCS / "dados.js"),
-        ]
+        # As páginas são descobertas, não listadas: todo .html que o report.py
+        # deixou ao lado do relatório entra, e o próprio relatório vira
+        # index.html. Antes esta lista era fixa, e a página de editais foi ao
+        # ar sem o HTML porque ninguém lembrou de acrescentá-la aqui — o tipo
+        # de erro que só aparece em produção.
+        irmas = sorted(
+            caminho for caminho in origem.parent.glob("*.html")
+            if caminho.name != origem.name
+        )
+        pares = [(origem, _DOCS / "index.html")]
+        pares += [(caminho, _DOCS / caminho.name) for caminho in irmas]
+        pares.append((origem.parent / "dados.js", _DOCS / "dados.js"))
         for src, dst in pares:
             if src.exists():
                 shutil.copy(src, dst)
