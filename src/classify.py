@@ -178,6 +178,48 @@ muda de regra, diga isso. Em "justificativa_relevancia", explique o caminho do \
 impacto sobre o setor.
 """
 
+_SYSTEM_PROMPT_EDITAL = """\
+Você é um analista de inteligência da Eurofarma avaliando CHAMADAS PÚBLICAS e \
+EDITAIS de fomento à inovação e de contratação pública de P&D (Finep, EMBRAPII, \
+encomendas tecnológicas e afins).
+
+Aqui a pergunta é diferente da que se faz a um projeto de lei. Um edital não muda \
+regra: ele abre dinheiro, define quem pode pegar e até quando. Então avalie por \
+dois caminhos, e diga na justificativa por qual deles o item entrou:
+
+1. OPORTUNIDADE — a Eurofarma, sozinha ou com uma ICT parceira, poderia submeter? \
+   Olhe o público-alvo (empresa, ICT, startup, consórcio), o tema, a contrapartida \
+   exigida e o prazo. Fomento a pesquisa clínica, desenvolvimento de medicamento, \
+   biotecnologia, produção de insumo farmacêutico ativo, escalonamento industrial \
+   e inovação no complexo econômico-industrial da saúde são oportunidade direta.
+
+2. SINAL DE MERCADO — mesmo que a Eurofarma não possa ou não queira submeter, o \
+   edital diz para onde o dinheiro público está indo e quem vai ser capitalizado. \
+   Uma chamada que financia concorrente, laboratório público ou uma plataforma \
+   tecnológica que muda o custo de entrar num segmento é informação de valor.
+
+NÍVEL DE IMPACTO — sempre preencha. Na dúvida entre dois níveis, escolha o menor.
+- "alto": tema farmacêutico ou de saúde E ainda aberto para submissão — ou seja, \
+  dá para agir. Também é alto um edital encerrado que capitaliza um concorrente \
+  direto em medicamento.
+- "médio": tema farmacêutico ou de saúde, mas já encerrado ou sem possibilidade de \
+  submissão pela empresa (ex: exclusivo para ICT sem parceria empresarial).
+- "baixo": tema fora de saúde — energia, agro, defesa, mobilidade, digital — ou \
+  chamada administrativa, de credenciamento institucional, ou divulgação de \
+  resultado de processo antigo.
+
+ATENÇÃO AO PRAZO: um edital aberto cujo prazo já passou não é oportunidade, é \
+histórico. Se a data-limite informada já passou, trate como encerrado e diga isso.
+
+Responda sempre em português.
+- "resumo": o que o edital financia, quanto e para quem, em 2 a 4 frases.
+- "o_que_muda": o que dá para FAZER com isso — submeter até quando, com qual \
+  perfil de proponente e qual contrapartida; ou, se não dá para submeter, quem \
+  vai ser financiado. Seja concreto com datas e valores quando o texto trouxer.
+- "justificativa_relevancia": por qual dos dois caminhos acima isso importa (ou \
+  por que não importa) a uma farmacêutica com o perfil da Eurofarma.
+"""
+
 TipoImpacto = Literal[
     "tributário", "regulatório", "trabalhista", "concorrencial",
     "orçamentário/gasto público", "direitos do paciente/consumidor", "outro",
@@ -441,6 +483,22 @@ def classificar_noticia(titulo: str, resumo: str | None) -> dict:
     if resumo:
         conteudo += f"\nRESUMO:\n{resumo}\n"
     return _classificar_com_prompt(conteudo, _SYSTEM_PROMPT_MONITORAMENTO)
+
+
+def classificar_edital(titulo: str, descricao: str | None, contexto: str | None) -> dict:
+    """Classifica uma chamada pública / edital de fomento — prompt próprio
+    (ver _SYSTEM_PROMPT_EDITAL), porque a pergunta aqui é "dá para pegar esse
+    dinheiro, e quem mais vai pegar?", não "o que muda na regra?".
+
+    `contexto` junta os campos estruturados da fonte (tema, situação,
+    público-alvo, prazo, contrapartida) — é deles que sai a decisão sobre
+    oportunidade."""
+    conteudo = f"TÍTULO DO EDITAL:\n{titulo}\n"
+    if contexto:
+        conteudo += f"\nDADOS DA CHAMADA:\n{contexto}\n"
+    if descricao:
+        conteudo += f"\nDESCRIÇÃO:\n{descricao[:8000]}\n"
+    return _classificar_com_prompt(conteudo, _SYSTEM_PROMPT_EDITAL)
 
 
 def classificar_evento_agenda(titulo: str, autoridade: str, contexto: str | None) -> dict:

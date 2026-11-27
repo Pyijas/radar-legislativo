@@ -23,6 +23,11 @@ Em `noticias` e `eventos_agenda` o resumo da IA vai em `resumo_ia`, não em
 `resumo`: ali `resumo` já é o texto que a própria fonte publicou (a chamada da
 notícia), e os dois juntos valem mais que um só.
 
+`editais` guarda chamadas públicas de fomento (Finep, EMBRAPII). Tem tabela
+própria por causa do `prazo`: num edital a data-limite de submissão é o campo
+mais importante que existe — um edital visto depois do prazo não vale nada —
+e isso não cabe no schema de notícia.
+
 `noticias` e `eventos_agenda` são tabelas separadas (não são PLs, então não
 cabem no schema de `proposicoes`) que seguem o mesmo padrão de
 classificação, pra cobrir publicações da Anvisa/Ministério da Saúde/ANS e a
@@ -136,12 +141,44 @@ def _migrar(conn: sqlite3.Connection) -> None:
                 conn.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}")
 
 
+_SCHEMA_EDITAIS = """
+CREATE TABLE IF NOT EXISTS editais (
+    chave TEXT PRIMARY KEY,
+    fonte TEXT NOT NULL,
+    id_externo TEXT NOT NULL,
+    titulo TEXT,
+    descricao TEXT,
+    tema TEXT,
+    situacao TEXT,
+    publico_alvo TEXT,
+    tipo_oportunidade TEXT,
+    contrapartida TEXT,
+    data_publicacao TEXT,
+    prazo TEXT,
+    vigencia_inicio TEXT,
+    vigencia_fim TEXT,
+    url_origem TEXT,
+    ia_disponivel INTEGER,
+    fonte_classificacao TEXT,
+    relevante INTEGER,
+    justificativa_relevancia TEXT,
+    resumo_ia TEXT,
+    o_que_muda TEXT,
+    areas_impactadas TEXT,
+    tipo_impacto TEXT,
+    nivel_impacto TEXT,
+    processado_em TEXT DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.execute(_SCHEMA)
     conn.execute(_SCHEMA_NOTICIAS)
     conn.execute(_SCHEMA_AGENDA)
+    conn.execute(_SCHEMA_EDITAIS)
     _migrar(conn)
     return conn
 
@@ -284,7 +321,7 @@ def salvar_evento_agenda(registro: dict) -> None:
 # duas funções são o que permite reler o atraso depois
 # (main.py --classificar-pendentes).
 
-_TABELAS = ("proposicoes", "noticias", "eventos_agenda")
+_TABELAS = ("proposicoes", "noticias", "eventos_agenda", "editais")
 
 
 def _checar_tabela(tabela: str) -> str:
@@ -319,4 +356,46 @@ def listar_eventos_recentes(limite: int = 2000) -> list[sqlite3.Row]:
         conn.row_factory = sqlite3.Row
         return conn.execute(
             "SELECT * FROM eventos_agenda ORDER BY data DESC, horario DESC LIMIT ?", (limite,)
+        ).fetchall()
+
+
+# -------------------------------------------------------------------- editais --
+
+_CAMPOS_EDITAL = [
+    "chave", "fonte", "id_externo", "titulo", "descricao", "tema", "situacao",
+    "publico_alvo", "tipo_oportunidade", "contrapartida", "data_publicacao",
+    "prazo", "vigencia_inicio", "vigencia_fim", "url_origem", "ia_disponivel",
+    "fonte_classificacao", "relevante", "justificativa_relevancia", "resumo_ia",
+    "o_que_muda", "areas_impactadas", "tipo_impacto", "nivel_impacto",
+]
+
+
+def _chave_edital(fonte: str, id_externo: str) -> str:
+    return f"{fonte}:{id_externo}"
+
+
+def ja_processado_edital(fonte: str, id_externo: str) -> bool:
+    with _connect() as conn:
+        cur = conn.execute(
+            "SELECT 1 FROM editais WHERE chave = ?", (_chave_edital(fonte, id_externo),)
+        )
+        return cur.fetchone() is not None
+
+
+def salvar_edital(registro: dict) -> None:
+    registro = dict(registro)
+    registro["chave"] = _chave_edital(registro["fonte"], registro["id_externo"])
+    with _connect() as conn:
+        _gravar(conn, "editais", _CAMPOS_EDITAL, registro)
+
+
+def listar_editais_recentes(limite: int = 2000) -> list[sqlite3.Row]:
+    """Ordena por prazo: o que fecha primeiro aparece primeiro, e o que já não
+    tem prazo (encerrado ou sem data) vai para o fim."""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        return conn.execute(
+            "SELECT * FROM editais "
+            "ORDER BY CASE WHEN prazo IS NULL OR prazo = '' THEN 1 ELSE 0 END, "
+            "prazo ASC, data_publicacao DESC LIMIT ?", (limite,)
         ).fetchall()

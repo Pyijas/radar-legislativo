@@ -1,0 +1,37 @@
+    <div class="page-head rise">
+      <div class="eyebrow">Fomento à inovação</div>
+      <h2>Chamadas públicas e editais</h2>
+      <p>Finep e EMBRAPII. Aqui a pergunta não é o que mudou na regra, e sim o que dá para
+      fazer: se a empresa pode submeter, até quando e com que contrapartida — e, quando não
+      pode, quem vai ser financiado no lugar. A lista vem ordenada por <strong>prazo</strong>,
+      não por impacto: o que fecha antes exige decisão antes.</p>
+    </div>
+
+    <div class="kpis rise" id="kpis" style="--i:1"></div>
+
+    <div class="mon-toolbar rise" style="--i:2">
+      <div class="search">
+        <svg class="ico"><use href="#ico-busca"/></svg>
+        <input type="text" id="busca" placeholder="Buscar por título, tema ou público-alvo" aria-label="Buscar editais">
+      </div>
+      <div class="segmented" id="fNivel" data-value="todos">
+        <button data-v="todos" class="active">Todos</button>
+        <button data-v="alto">Alto</button>
+        <button data-v="médio">Médio</button>
+        <button data-v="baixo">Baixo</button>
+        <button data-v="sem">Sem leitura</button>
+      </div>
+      <div class="segmented" id="fPrazo" data-value="todos">
+        <button data-v="todos" class="active">Qualquer prazo</button>
+        <button data-v="aberto">Ainda dá para submeter</button>
+      </div>
+      <select class="pill" id="fFonte" aria-label="Filtrar por fonte">
+        <option value="todos">Fonte: todas</option>
+        <option value="finep">Finep</option>
+        <option value="embrapii">EMBRAPII</option>
+      </select>
+      <button class="clear-btn" id="limpar">Limpar</button>
+    </div>
+
+    <div class="contagem" id="contagem"></div>
+    <div class="mon-grid stagger" id="gridEditais"></div>

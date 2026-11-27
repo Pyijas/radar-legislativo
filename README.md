@@ -10,6 +10,9 @@ três frentes:
    **ANS**.
 3. **Agenda pública** do Presidente e de 15 outras autoridades com poder sobre
    registro, compra, preço, patente e cobertura.
+4. **Chamadas públicas de fomento** à inovação (Finep e EMBRAPII), lidas por uma
+   pergunta diferente: dá para submeter, até quando — e, quando não dá, quem vai
+   ser financiado no lugar.
 
 Cada item é classificado em **alto, médio ou baixo impacto** por **leitura do
 texto** (Anthropic Claude, Google Gemini ou Ollama local). Não existe
@@ -231,11 +234,44 @@ por `src/publish.py`:
   calendário: escolha os dias e veja quem se reuniu com quem, agrupado por
   órgão. Mostra o detalhamento do compromisso e os participantes, que é onde
   normalmente aparece o nome da empresa recebida.
+- **`editais.html`** — chamadas públicas da Finep e da EMBRAPII, ordenadas por
+  **prazo** e não por impacto: num edital a data-limite é o que obriga a
+  decidir. Tem filtro "ainda dá para submeter", que confere a data de verdade
+  em vez de confiar na situação declarada pela fonte (a Finep mantém chamadas
+  marcadas como "Aberta" cujo prazo já passou).
 - **`salvos.html`** — só as proposições marcadas, com os mesmos
   busca/ordenação, mais exportação pra CSV e "Limpar todas".
 
 O "salvo" fica gravado no `localStorage` do navegador, então é por
 pessoa/navegador, não por conta — não passa pelo servidor nem pelo banco.
+
+## Editais e chamadas de fomento
+
+Duas fontes, e cada uma exigiu um caminho diferente:
+
+- **Finep** ([`src/finep_client.py`](src/finep_client.py)) — a página de
+  oportunidades é um SPA Liferay, mas o widget consome um endpoint JSON
+  público e sem autenticação (`/o/c/chamadapublicas`). Não é scraping: é a
+  mesma API que o site usa. Traz as ~480 chamadas do acervo com campos
+  estruturados, incluindo tema, público-alvo, contrapartida e **prazo de
+  submissão**.
+- **EMBRAPII** ([`src/embrapii_client.py`](src/embrapii_client.py)) — o custom
+  post type das chamadas não está exposto na REST API do WordPress e a página
+  de arquivo monta a lista por JavaScript. O caminho que funciona é o sitemap
+  do post type (`/chamadas_publicas-sitemap.xml`), com título e resumo saindo
+  do JSON-LD de cada página. **As datas do site são carimbo de uma migração**
+  (todas 2024-10-03), então o cliente ignora a janela de dias e deixa o dedupe
+  por chave decidir o que é novo.
+
+A leitura usa prompt próprio ([`_SYSTEM_PROMPT_EDITAL`](src/classify.py)),
+porque a pergunta aqui não é "que regra mudou" e sim "dá para pegar esse
+dinheiro, e quem mais vai pegar". Alto é tema farmacêutico **ainda aberto**;
+médio é tema farmacêutico encerrado ou sem via de submissão empresarial; baixo
+é fora de saúde ou credenciamento institucional.
+
+**Encomenda tecnológica (ETEC)** ainda não tem cliente: não existe registro
+único: cada órgão publica a sua, e o PNCP (o registro nacional de contratações)
+não respondeu às consultas de teste. É o próximo passo natural desta frente.
 
 ## Agenda de autoridades — e-Agendas/CGU
 
@@ -327,16 +363,18 @@ src/saude_news_client.py   publicações do Ministério da Saúde (sitemap, sem 
 src/ans_news_client.py     publicações da ANS (sitemap, sem chave)
 src/agenda_presidente_client.py  agenda do Presidente (gov.br/planalto, sem chave)
 src/eagendas_client.py     agenda de 16 autoridades via API do e-Agendas/CGU (precisa de token)
+src/finep_client.py        chamadas públicas da Finep (API JSON do Liferay, sem chave)
+src/embrapii_client.py     chamadas públicas da EMBRAPII (sitemap do post type, sem chave)
 src/pdf_extract.py         download e extração do texto integral do inteiro teor
 src/classify.py            a lente (prompt) e as chamadas à Anthropic / Gemini / Ollama
-src/storage.py             persistência em SQLite (proposições + atos + agenda)
+src/storage.py             persistência em SQLite (proposições + atos + agenda + editais)
 src/report.py              gera dados.js e monta o HTML das 4 páginas a partir de frontend/
 src/publish.py             publicação automática no GitHub Pages (copia pra docs/ + git push)
 frontend/                  HTML/CSS/JS de verdade do painel — sem framework, sem build step
   estilos.css                 todo o CSS (tema claro/escuro, registros, modal, gráficos...)
   helpers.js                  utilitários globais (salvos, escape, transições, KPIs)
   item-modal.js               registro de proposição + tela de detalhe
-  brasil.js / noticias.js / agenda.js / salvos.js   lógica de cada página
+  brasil.js / noticias.js / agenda.js / editais.js / salvos.js   lógica de cada página
   _base.html / _modal.html    casca compartilhada (topbar, container, modal, footer)
   *.body.html                 conteúdo específico de cada página
 ```

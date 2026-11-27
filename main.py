@@ -15,6 +15,8 @@ Três frentes:
 3. **Agenda pública** do Presidente e de 15 outras autoridades com poder
    sobre registro, compra, preço, patente e cobertura (ver
    src/eagendas_client.py).
+4. **Chamadas públicas** de fomento à inovação (Finep e EMBRAPII), lidas por
+   dois caminhos: dá para submeter, e quem mais vai ser financiado.
 
 Cada item é classificado por **leitura do texto** (IA: Anthropic, Gemini ou
 Ollama local), pela lente da indústria farmacêutica — ver o prompt em
@@ -41,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import os
 import sys
 import webbrowser
@@ -64,11 +67,12 @@ from rich.table import Table
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from src import (
     agenda_presidente_client, ans_news_client, anvisa_news_client, camara_client,
-    eagendas_client, pdf_extract, publish, report,
+    eagendas_client, embrapii_client, finep_client, pdf_extract, publish, report,
     saude_news_client, senado_client, storage,
 )
 from src.classify import (
-    ClassificacaoIndisponivel, classificar, classificar_evento_agenda, classificar_noticia,
+    ClassificacaoIndisponivel, classificar, classificar_edital,
+    classificar_evento_agenda, classificar_noticia,
 )
 
 console = Console()
@@ -326,6 +330,51 @@ def _coletar_e_classificar_agenda(dias: int, tem_ia: bool) -> None:
             storage.salvar_evento_agenda(ev)
 
 
+_FONTES_EDITAIS = {
+    "finep": finep_client,
+    "embrapii": embrapii_client,
+}
+
+
+def _coletar_e_classificar_editais(dias: int, tem_ia: bool) -> None:
+    """Chamadas públicas de fomento. Lidas com prompt próprio (ver
+    classify.classificar_edital): num edital o que importa é se dá para
+    submeter e até quando, não que regra mudou."""
+    for nome, cliente in _FONTES_EDITAIS.items():
+        try:
+            itens = cliente.listar_novas(dias)
+        except Exception as exc:
+            console.print(f"[red]Editais {nome}: erro ao consultar:[/red] {exc}")
+            continue
+
+        novos = [it for it in itens if not storage.ja_processado_edital(it["fonte"], it["id_externo"])]
+        console.print(f"Editais {nome}: [bold]{len(itens)}[/bold] chamadas, "
+                      f"[bold]{len(novos)}[/bold] ainda não processadas.")
+
+        for it in novos:
+            it.update(_PENDENTE_MONITORAMENTO)
+            if tem_ia:
+                # os campos estruturados da fonte decidem a leitura: é deles
+                # que sai se ainda dá para submeter e com que perfil
+                contexto = "; ".join(filter(None, [
+                    f"tema: {it.get('tema')}" if it.get("tema") else "",
+                    f"situação: {it.get('situacao')}" if it.get("situacao") else "",
+                    f"público-alvo: {it.get('publico_alvo')}" if it.get("publico_alvo") else "",
+                    f"tipo: {it.get('tipo_oportunidade')}" if it.get("tipo_oportunidade") else "",
+                    f"contrapartida: {it.get('contrapartida')}" if it.get("contrapartida") else "",
+                    f"publicado em: {it.get('data_publicacao')}" if it.get("data_publicacao") else "",
+                    f"prazo de submissão: {it.get('prazo')}" if it.get("prazo") else "sem prazo informado",
+                    f"hoje é {dt.date.today().isoformat()}",
+                ]))
+                try:
+                    it.update(_para_monitoramento(classificar_edital(
+                        it.get("titulo") or "", it.get("descricao"), contexto)))
+                except ClassificacaoIndisponivel as exc:
+                    console.print(f"[yellow]Aviso:[/yellow] não foi possível ler o edital "
+                                  f"{it.get('id_externo')} (fica pendente): {exc}")
+            storage.salvar_edital(it)
+
+
 # ------------------------------------------------------------- relatório --
 
 def _reler_pendentes() -> None:
@@ -394,6 +443,16 @@ def montar_relatorio_agenda(mostrar_todas: bool) -> list:
     return sorted(linhas, key=lambda l: _NIVEL_RANK.get(l["nivel_impacto"], 3))
 
 
+def montar_relatorio_editais(mostrar_todas: bool) -> list:
+    """Diferente das outras frentes, editais não são ordenados por impacto e
+    sim por prazo (storage.listar_editais_recentes): o que fecha primeiro é o
+    que exige decisão primeiro."""
+    linhas = storage.listar_editais_recentes()
+    if not mostrar_todas:
+        linhas = [l for l in linhas if l["relevante"] in (1, None)]
+    return linhas
+
+
 def imprimir_tabela(linhas: list) -> None:
     tabela = Table(title="Proposições — Saúde/Farma", show_lines=False)
     tabela.add_column("Casa")
@@ -459,12 +518,14 @@ def main() -> None:
         console.print()
         _coletar_e_classificar_noticias(dias_monitoramento, tem_ia)
         _coletar_e_classificar_agenda(dias_monitoramento, tem_ia)
+        _coletar_e_classificar_editais(dias_monitoramento, tem_ia)
 
     linhas = montar_relatorio(args.mostrar_todas)
     noticias = montar_relatorio_noticias(args.mostrar_todas)
     eventos_agenda = montar_relatorio_agenda(args.mostrar_todas)
+    editais = montar_relatorio_editais(args.mostrar_todas)
 
-    if not linhas and not noticias and not eventos_agenda:
+    if not linhas and not noticias and not eventos_agenda and not editais:
         console.print("Nada encontrado no período (use --mostrar-todas para ver tudo).")
         return
 
@@ -478,7 +539,8 @@ def main() -> None:
 
     if linhas:
         imprimir_tabela(linhas)
-    caminho_html = report.gerar_html(linhas, _RELATORIO_HTML, noticias=noticias, eventos_agenda=eventos_agenda)
+    caminho_html = report.gerar_html(linhas, _RELATORIO_HTML, noticias=noticias,
+                                      eventos_agenda=eventos_agenda, editais=editais)
     console.print(f"\nRelatório visual: [bold]{caminho_html}[/bold]")
     if not args.sem_navegador:
         webbrowser.open(caminho_html.as_uri())

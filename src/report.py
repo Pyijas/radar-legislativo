@@ -6,6 +6,7 @@ dados via dados.js e a mesma lógica de card/modal:
                  nível de impacto, área e situação.
   noticias.html  atos e publicações da Anvisa, do Ministério da Saúde e da ANS.
   agenda.html    agenda pública das autoridades, navegável por calendário.
+  editais.html   chamadas públicas de fomento (Finep, EMBRAPII), por prazo.
   salvos.html    só as proposições marcadas pelo usuário.
 
 O HTML/CSS/JS de verdade vive em arquivos próprios dentro de frontend/ (na
@@ -28,7 +29,7 @@ REPO_URL = "https://github.com/Pyijas/radar-legislativo"
 _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 _ARQUIVOS_ESTATICOS = [
     "estilos.css", "helpers.js", "item-modal.js",
-    "brasil.js", "noticias.js", "agenda.js", "salvos.js",
+    "brasil.js", "noticias.js", "agenda.js", "editais.js", "salvos.js",
 ]
 _CHART_CDN_TPL = '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>\n'
 
@@ -114,6 +115,34 @@ def _linha_noticia_para_dado(n: dict) -> dict:
     }
 
 
+_FONTE_EDITAL_LABEL = {"finep": "Finep", "embrapii": "EMBRAPII"}
+
+
+def _linha_edital_para_dado(e: dict) -> dict:
+    """Chamadas públicas de fomento. Leva os campos estruturados da fonte
+    (tema, público-alvo, contrapartida) para a tela, porque é deles que sai a
+    decisão de submeter — e `prazo`, que é o que ordena a página."""
+    return {
+        "id": e["chave"],
+        "fonte": e["fonte"],
+        "fonteLabel": _FONTE_EDITAL_LABEL.get(e["fonte"], e["fonte"]),
+        "titulo": e["titulo"] or "",
+        "resumo": e["resumo_ia"] or e["descricao"] or "",
+        "oQueMuda": e["o_que_muda"] or "",
+        "justificativa": e["justificativa_relevancia"] or "",
+        "nivel": e["nivel_impacto"],
+        "tema": e["tema"] or "",
+        "situacao": e["situacao"] or "",
+        "publicoAlvo": e["publico_alvo"] or "",
+        "tipoOportunidade": e["tipo_oportunidade"] or "",
+        "contrapartida": e["contrapartida"] or "",
+        "data": e["data_publicacao"] or "",
+        "prazo": e["prazo"] or "",
+        "url": e["url_origem"] or "",
+        "fonteClassificacao": e["fonte_classificacao"],
+    }
+
+
 def _linha_evento_para_dado(e: dict) -> dict:
     """Mesma ideia, pra compromissos de agenda pública de autoridades (ver
     src/eagendas_client.py e src/agenda_presidente_client.py)."""
@@ -193,6 +222,7 @@ def _nav(atual: str) -> str:
         ("brasil", "index.html", "doc", "Proposições"),
         ("noticias", "noticias.html", "radar", "Atos"),
         ("agenda", "agenda.html", "calendario", "Agenda"),
+        ("editais", "editais.html", "doc", "Editais"),
     ]
     partes = []
     for chave, href, icone, rotulo in itens:
@@ -203,7 +233,7 @@ def _nav(atual: str) -> str:
 
 
 def gerar_html(linhas: list, caminho: str | Path, noticias: list | None = None,
-                eventos_agenda: list | None = None) -> Path:
+                eventos_agenda: list | None = None, editais: list | None = None) -> Path:
     """Gera as quatro páginas do painel — proposições em `caminho`
     (index.html), e noticias.html, agenda.html e salvos.html ao lado — e copia
     os arquivos estáticos de frontend/ pra junto delas. Retorna o caminho do
@@ -216,13 +246,16 @@ def gerar_html(linhas: list, caminho: str | Path, noticias: list | None = None,
     dados = [_linha_para_dado(l) for l in linhas]
     dados_noticias = [_linha_noticia_para_dado(n) for n in (noticias or [])]
     dados_agenda = [_linha_evento_para_dado(e) for e in (eventos_agenda or [])]
+    dados_editais = [_linha_edital_para_dado(e) for e in (editais or [])]
     dados_json = json.dumps(dados, ensure_ascii=False).replace("</", "<\\/")
     noticias_json = json.dumps(dados_noticias, ensure_ascii=False).replace("</", "<\\/")
     agenda_json = json.dumps(dados_agenda, ensure_ascii=False).replace("</", "<\\/")
+    editais_json = json.dumps(dados_editais, ensure_ascii=False).replace("</", "<\\/")
     (caminho.parent / "dados.js").write_text(
         f"window.RADAR_DADOS = {dados_json};\n"
         f"window.RADAR_NOTICIAS = {noticias_json};\n"
-        f"window.RADAR_AGENDA = {agenda_json};\n",
+        f"window.RADAR_AGENDA = {agenda_json};\n"
+        f"window.RADAR_EDITAIS = {editais_json};\n",
         encoding="utf-8",
     )
 
@@ -236,6 +269,7 @@ def gerar_html(linhas: list, caminho: str | Path, noticias: list | None = None,
     _gerar_brasil_html(caminho, gerado_em, versao)
     _gerar_noticias_html(caminho.parent / "noticias.html", gerado_em, versao)
     _gerar_agenda_html(caminho.parent / "agenda.html", gerado_em, versao)
+    _gerar_editais_html(caminho.parent / "editais.html", gerado_em, versao)
     _gerar_salvos_html(caminho.parent / "salvos.html", versao)
     return caminho
 
@@ -278,6 +312,18 @@ def _gerar_agenda_html(caminho: Path, gerado_em: str, versao: str) -> Path:
     doc = _pagina(
         "agenda", titulo="Agenda das autoridades — Radar Legislativo",
         subtitulo="Compromissos", topbar_extra=topbar, script_pagina="agenda.js",
+        scripts_antes=_script_tag("helpers.js", versao), versao=versao,
+    )
+    caminho.write_text(doc, encoding="utf-8")
+    return caminho
+
+
+def _gerar_editais_html(caminho: Path, gerado_em: str, versao: str) -> Path:
+    """Chamadas públicas de fomento, ordenadas por prazo de submissão."""
+    topbar = f'<span class="live"><span class="pulse"></span>{gerado_em}</span>' + _nav("editais")
+    doc = _pagina(
+        "editais", titulo="Editais e chamadas — Radar Legislativo",
+        subtitulo="Fomento", topbar_extra=topbar, script_pagina="editais.js",
         scripts_antes=_script_tag("helpers.js", versao), versao=versao,
     )
     caminho.write_text(doc, encoding="utf-8")

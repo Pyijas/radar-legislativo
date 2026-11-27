@@ -1494,3 +1494,25 @@ html[data-cal="anterior"]::view-transition-new(cal-grid) { animation: cal-entra-
   .compromisso { grid-template-columns: 52px 1fr; }
   .compromisso .badge { grid-column: 2; grid-row: auto; margin-top: 0.5rem; }
 }
+
+/* ---------------------------------------------------------------- editais -- */
+/* O prazo é o que decide a leitura de um edital, então ele ganha linha própria
+   logo abaixo do título, antes de qualquer texto. */
+.edital-prazo { margin: 0.55rem 0 0.1rem; }
+.prazo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  padding: 0.3rem 0.6rem;
+  border-radius: 3px;
+  border: 1px solid var(--rule);
+  color: var(--ink-3);
+}
+.prazo .ico { width: 0.95em; height: 0.95em; }
+.prazo.aberto { color: var(--low); border-color: color-mix(in srgb, var(--low) 45%, transparent); }
+.prazo.aberto.urgente { color: var(--high); border-color: color-mix(in srgb, var(--high) 50%, transparent); }
+.prazo.fechado, .prazo.sem { opacity: 0.75; }
+.mon-card .tags { margin-top: 0.7rem; }
