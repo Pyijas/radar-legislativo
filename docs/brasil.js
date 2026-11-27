@@ -70,7 +70,7 @@
 
     let itens = DADOS.filter(d => {
       if (casa !== 'todos' && d.casa !== casa) return false;
-      if (nivel !== 'todos' && d.nivel !== nivel) return false;
+      if (nivel !== 'todos' && (d.nivel || 'sem') !== nivel) return false;
       if (area !== 'todos' && !d.areas.includes(area)) return false;
       if (orgao !== 'todos' && d.orgao !== orgao) return false;
       if (situacao !== 'todos' && d.tramitacaoDesc !== situacao) return false;

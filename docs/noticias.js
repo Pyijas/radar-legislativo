@@ -48,7 +48,7 @@
     const nivel = el.fNivel.dataset.value;
     const fonte = el.fFonte.value;
     return NOTICIAS.filter(d => {
-      if (nivel !== 'todos' && d.nivel !== nivel) return false;
+      if (nivel !== 'todos' && (d.nivel || 'sem') !== nivel) return false;
       if (fonte !== 'todos' && d.fonte !== fonte) return false;
       if (busca) {
         const alvo = (d.titulo + ' ' + (d.fonteLabel || '') + ' ' + (d.justificativa || '')).toLowerCase();

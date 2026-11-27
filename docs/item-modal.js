@@ -112,13 +112,13 @@ const RadarModal = (function () {
   // saber qual das duas está vendo antes de confiar no nível de impacto.
   function provenienciaTexto(d) {
     if (d.fonte !== 'ia') {
-      return 'Classificado por palavras-chave, sem leitura do texto. '
-           + 'Confira a ementa e o inteiro teor antes de decidir.';
+      return 'Ainda não lida. O texto foi coletado, mas ninguém avaliou o impacto — '
+           + 'por isso não há nível aqui. Leia a ementa e o inteiro teor.';
     }
     if (d.charsTexto > 0) {
       const mil = Math.round(d.charsTexto / 1000);
       return 'Leitura do texto integral da proposição ('
-           + (mil >= 1 ? '~' + mil + ' mil' : d.charsTexto) + ' caracteres) por IA.';
+           + (mil >= 1 ? '~' + mil + ' mil' : d.charsTexto) + ' caracteres).';
     }
     return 'O inteiro teor não pôde ser extraído — leitura feita só pela ementa.';
   }
