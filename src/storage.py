@@ -13,6 +13,19 @@ ementa de PL costuma ser uma frase genérica que esconde o que o texto
 realmente faz. Com o texto salvo dá pra reclassificar e reescrever o resumo
 sem baixar tudo de novo.
 
+`fonte_classificacao` diz **quem** classificou, e é para ser levado a sério:
+
+  ia       o pipeline leu — src/classify.py chamou um modelo com o texto
+  manual   Claude leu o item em conversa e escreveu a classificação à mão
+  triagem  o nível saiu de correspondência de termos e o texto é template;
+           não houve leitura detalhada
+  pendente ninguém leu
+
+Até 27/11/2026 tudo que não estava pendente era gravado como 'ia', o que era
+falso: nenhum provedor tinha respondido uma vez sequer, e o rodapé do painel
+anunciava "leitura do texto integral" para classificação escrita à mão. A
+distinção existe para que o painel não prometa mais do que entregou.
+
 A classificação ocupa três campos distintos, pensados pra responder três
 perguntas diferentes na tela de detalhe:
   resumo                   — o que o projeto faz, em linguagem clara

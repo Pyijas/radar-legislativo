@@ -123,3 +123,22 @@ function transicionar(pintar) {
   t.finished.catch(function () {});
   t.updateCallbackDone.catch(function () {});
 }
+
+
+// Selo de procedência da classificação. Só aparece quando a leitura foi
+// parcial ou não houve leitura — item lido de verdade não precisa de aviso.
+// Ver `fonte_classificacao` em src/storage.py.
+function seloProcedencia(fonte) {
+  if (fonte === 'triagem') {
+    return '<span class="proc triagem" title="Nível atribuído por correspondência de termos, ' +
+           'sem leitura detalhada">triagem</span>';
+  }
+  if (fonte === 'manual') {
+    return '<span class="proc manual" title="Classificado à mão, não pelo pipeline de IA">' +
+           'leitura manual</span>';
+  }
+  if (!fonte || fonte === 'pendente') {
+    return '<span class="proc pendente" title="Coletado, mas ainda não lido">não lido</span>';
+  }
+  return '';
+}

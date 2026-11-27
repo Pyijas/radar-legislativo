@@ -22,6 +22,29 @@ nível de impacto errado é pior que nenhum. O que não pôde ser lido fica
 **pendente** — entra no painel como "sem leitura", com filtro próprio, e espera
 uma próxima passada (`--classificar-pendentes`).
 
+## Quem classificou cada item
+
+`fonte_classificacao` diz a procedência, e o painel mostra isso em cada
+registro — porque um nível de impacto só vale o que vale a leitura que o
+produziu:
+
+| valor | significa |
+|---|---|
+| `ia` | o pipeline leu: `src/classify.py` chamou um modelo com o texto |
+| `manual` | alguém leu o item e escreveu a classificação à mão |
+| `triagem` | o nível saiu de correspondência de termos, com texto de template — sem leitura detalhada |
+| `pendente` | ninguém leu |
+
+**Hoje não há nenhum item `ia`**: o `.env` aponta para Ollama, o serviço não
+está no ar e não há chave de API, então `classify.py` nunca executou com
+sucesso. Toda a classificação atual é `manual` ou `triagem`. Para o pipeline
+rodar de verdade, suba o Ollama (ou preencha uma chave) e execute
+`--classificar-pendentes`.
+
+Isso foi corrigido em 27/11/2026: antes, tudo que não estava pendente era
+gravado como `ia`, e o rodapé do painel anunciava "leitura do texto integral"
+para classificação que tinha sido escrita à mão.
+
 ## A lente é a Eurofarma
 
 A pergunta não é "isso é saúde?", é **"o que isso muda para uma farmacêutica

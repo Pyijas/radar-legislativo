@@ -251,6 +251,7 @@
       '<span class="quem">' + esc(ev.autoridade) +
         (ev.cargo && ev.cargo !== ev.autoridade ? '<span class="cargo">' + esc(ev.cargo) + '</span>' : '') + '</span>' +
       '<span class="badge ' + (ev.nivel || 'sem') + '">' + esc(ev.nivel || 'sem leitura') + '</span>' +
+      seloProcedencia(ev.fonteClassificacao) +
       (ev.url
         ? '<a class="titulo" href="' + esc(ev.url) + '" target="_blank" rel="noopener">' + tituloTexto + '</a>'
         : '<span class="titulo">' + tituloTexto + '</span>') +
