@@ -245,6 +245,26 @@ por `src/publish.py`:
 O "salvo" fica gravado no `localStorage` do navegador, então é por
 pessoa/navegador, não por conta — não passa pelo servidor nem pelo banco.
 
+## O que o Radar joga fora
+
+Ler tudo e **guardar só o que é do setor**. Depois da leitura, o item que ficou
+em `nivel_impacto = 'baixo'` **e** sem nenhuma área de saúde identificada é
+movido para a tabela `descartados`, que guarda apenas chave, título, nível e
+motivo. O que vai embora é o peso: o texto integral do PDF, que são dezenas de
+milhares de caracteres por proposição.
+
+Os dois critérios valem juntos, nunca um só. Um PL de saúde que ficou em baixo
+(serviço, força de trabalho, infraestrutura) tem área preenchida e **fica** no
+painel; um PL que cria cargo de juiz não tem área nenhuma e sai.
+
+Isso é o oposto do filtro de tema que foi removido da coleta: lá o descarte era
+*antes* de ler, e ninguém sabia o que tinha sido perdido. Aqui é *depois*, com
+o motivo registrado e o item contável.
+
+**O dedupe consulta a tabela de descartados** (`storage._ja_visto`). Sem isso, a
+coleta seguinte baixaria o PDF e pagaria a leitura do mesmo item outra vez, todo
+dia, para sempre.
+
 ## Editais e chamadas de fomento
 
 Duas fontes, e cada uma exigiu um caminho diferente:

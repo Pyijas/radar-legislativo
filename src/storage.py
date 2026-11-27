@@ -172,6 +172,18 @@ CREATE TABLE IF NOT EXISTS editais (
 """
 
 
+_SCHEMA_DESCARTADOS = """
+CREATE TABLE IF NOT EXISTS descartados (
+    chave TEXT PRIMARY KEY,
+    tabela TEXT NOT NULL,
+    titulo TEXT,
+    nivel_impacto TEXT,
+    motivo TEXT,
+    descartado_em TEXT DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -179,8 +191,24 @@ def _connect() -> sqlite3.Connection:
     conn.execute(_SCHEMA_NOTICIAS)
     conn.execute(_SCHEMA_AGENDA)
     conn.execute(_SCHEMA_EDITAIS)
+    conn.execute(_SCHEMA_DESCARTADOS)
     _migrar(conn)
     return conn
+
+
+def _ja_visto(conn_chave: str, tabela: str) -> bool:
+    """Dedupe. Consulta a tabela E a lista de descartados: item lido e jogado
+    fora continua "já visto", senão a coleta seguinte baixaria o PDF e pagaria
+    a leitura de novo, todo dia, para sempre."""
+    with _connect() as conn:
+        achou = conn.execute(
+            f"SELECT 1 FROM {_checar_tabela(tabela)} WHERE chave = ?", (conn_chave,)
+        ).fetchone()
+        if achou:
+            return True
+        return conn.execute(
+            "SELECT 1 FROM descartados WHERE chave = ?", (conn_chave,)
+        ).fetchone() is not None
 
 
 def _gravar(conn, tabela: str, campos: list[str], registro: dict) -> None:
@@ -216,9 +244,7 @@ def _chave(casa: str, id_externo) -> str:
 
 
 def ja_processada(casa: str, id_externo) -> bool:
-    with _connect() as conn:
-        cur = conn.execute("SELECT 1 FROM proposicoes WHERE chave = ?", (_chave(casa, id_externo),))
-        return cur.fetchone() is not None
+    return _ja_visto(conn_chave=_chave(casa, id_externo), tabela="proposicoes")
 
 
 def salvar(registro: dict) -> None:
@@ -260,11 +286,7 @@ def _chave_noticia(fonte: str, id_externo: str) -> str:
 
 
 def ja_processada_noticia(fonte: str, id_externo: str) -> bool:
-    with _connect() as conn:
-        cur = conn.execute(
-            "SELECT 1 FROM noticias WHERE chave = ?", (_chave_noticia(fonte, id_externo),)
-        )
-        return cur.fetchone() is not None
+    return _ja_visto(conn_chave=_chave_noticia(fonte, id_externo), tabela="noticias")
 
 
 def salvar_noticia(registro: dict) -> None:
@@ -298,12 +320,7 @@ def _chave_agenda(autoridade: str, id_externo: str) -> str:
 
 
 def ja_processado_evento(autoridade: str, id_externo: str) -> bool:
-    with _connect() as conn:
-        cur = conn.execute(
-            "SELECT 1 FROM eventos_agenda WHERE chave = ?",
-            (_chave_agenda(autoridade, id_externo),),
-        )
-        return cur.fetchone() is not None
+    return _ja_visto(conn_chave=_chave_agenda(autoridade, id_externo), tabela="eventos_agenda")
 
 
 def salvar_evento_agenda(registro: dict) -> None:
@@ -311,6 +328,42 @@ def salvar_evento_agenda(registro: dict) -> None:
     registro["chave"] = _chave_agenda(registro["autoridade"], registro["id_externo"])
     with _connect() as conn:
         _gravar(conn, "eventos_agenda", _CAMPOS_AGENDA, registro)
+
+
+# -------------------------------------------------------------- descarte --
+#
+# Política de retenção pedida pelo usuário em 27/11/2026: ler tudo, guardar só
+# o que é do setor. É diferente do filtro de tema que foi removido — lá o
+# descarte era *antes* de ler e ninguém sabia o que tinha sido perdido; aqui é
+# *depois* da leitura, com o motivo registrado e o item contável.
+#
+# O que fica do item descartado é a chave, o título e o motivo. O que vai embora
+# é o peso: o texto integral do PDF, que são dezenas de milhares de caracteres
+# por proposição e é o que faz o banco crescer.
+
+
+def descartar(tabela: str, chave: str, motivo: str) -> None:
+    """Move um item classificado para a lista de descartados."""
+    tabela = _checar_tabela(tabela)
+    coluna_titulo = "ementa" if tabela == "proposicoes" else "titulo"
+    with _connect() as conn:
+        linha = conn.execute(
+            f"SELECT {coluna_titulo} AS titulo, nivel_impacto FROM {tabela} WHERE chave = ?",
+            (chave,),
+        ).fetchone()
+        if linha is None:
+            return
+        conn.execute(
+            "INSERT OR REPLACE INTO descartados (chave, tabela, titulo, nivel_impacto, motivo) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (chave, tabela, (linha[0] or "")[:300], linha[1], motivo),
+        )
+        conn.execute(f"DELETE FROM {tabela} WHERE chave = ?", (chave,))
+
+
+def contar_descartados() -> int:
+    with _connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM descartados").fetchone()[0]
 
 
 # ---------------------------------------------------------------- pendentes --
@@ -375,11 +428,7 @@ def _chave_edital(fonte: str, id_externo: str) -> str:
 
 
 def ja_processado_edital(fonte: str, id_externo: str) -> bool:
-    with _connect() as conn:
-        cur = conn.execute(
-            "SELECT 1 FROM editais WHERE chave = ?", (_chave_edital(fonte, id_externo),)
-        )
-        return cur.fetchone() is not None
+    return _ja_visto(conn_chave=_chave_edital(fonte, id_externo), tabela="editais")
 
 
 def salvar_edital(registro: dict) -> None:
