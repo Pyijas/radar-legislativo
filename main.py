@@ -16,12 +16,14 @@ Três frentes:
    sobre registro, compra, preço, patente e cobertura (ver
    src/eagendas_client.py).
 
-Cada item passa por duas camadas de classificação:
-
-  1. Heurística por palavras-chave — sempre roda, gratuita, determinística.
-     Reconhece também empresas e entidades do setor pelo nome.
-  2. IA (Anthropic, Gemini ou Ollama local) — roda por cima quando há
-     provedor configurado e substitui a heurística por uma leitura do texto.
+Cada item é classificado por **leitura do texto** (IA: Anthropic, Gemini ou
+Ollama local), pela lente da indústria farmacêutica — ver o prompt em
+src/classify.py. Não existe classificação por palavra-chave: contar termos
+num texto não distingue um projeto que muda a regra de registro de um que só
+menciona a palavra "medicamento" de passagem, e um nível de impacto errado é
+pior que nenhum. Item que não pôde ser lido fica **pendente**, visível no
+painel como "sem leitura", e espera uma próxima passada
+(`--classificar-pendentes`).
 
 Uso:
     python main.py                      # últimos 7 dias
@@ -31,7 +33,8 @@ Uso:
     python main.py --export relatorio.csv
     python main.py --mostrar-todas      # inclui os marcados como não relevantes
     python main.py --sem-navegador      # não abre o relatório automaticamente
-    python main.py --sem-ia             # força heurística (backfill sem gastar cota)
+    python main.py --sem-classificar    # só coleta, deixa tudo pendente de leitura
+    python main.py --classificar-pendentes   # lê o que ficou pendente em coletas anteriores
     python main.py --sem-monitoramento  # pula publicações/agenda, roda só proposições
 """
 from __future__ import annotations
@@ -61,7 +64,7 @@ from rich.table import Table
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from src import (
     agenda_presidente_client, ans_news_client, anvisa_news_client, camara_client,
-    eagendas_client, heuristic_classify, pdf_extract, publish, report,
+    eagendas_client, pdf_extract, publish, report,
     saude_news_client, senado_client, storage,
 )
 from src.classify import (
@@ -89,8 +92,10 @@ def parse_args() -> argparse.Namespace:
                    help="inclui no relatório também as proposições marcadas como não relevantes")
     p.add_argument("--sem-navegador", action="store_true",
                    help="não abre o relatório HTML automaticamente no navegador")
-    p.add_argument("--sem-ia", action="store_true",
-                   help="força classificação só por heurística, mesmo com provedor de IA configurado")
+    p.add_argument("--sem-classificar", action="store_true",
+                   help="só coleta e grava; deixa tudo pendente de leitura")
+    p.add_argument("--classificar-pendentes", action="store_true",
+                   help="relê os itens que ficaram pendentes em coletas anteriores e sai")
     p.add_argument("--sem-monitoramento", action="store_true",
                    help="pula a coleta de publicações e de agenda, roda só as proposições")
     p.add_argument("--dias-monitoramento", type=int, default=None,
@@ -170,31 +175,36 @@ def _coletar_senado(dias: int, tipos: list[str]) -> list[dict]:
 _COLETORES = {"camara": _coletar_camara, "senado": _coletar_senado}
 
 
+# Campos de classificação de uma proposição ainda não lida. Fica assim quando
+# não há provedor de IA configurado ou quando a leitura falhou: o item entra no
+# painel marcado como "sem leitura", em vez de receber um nível de impacto que
+# ninguém apurou.
+_PENDENTE = {
+    "ia_disponivel": 0, "fonte_classificacao": "pendente", "relevante": 1,
+    "resumo": None, "o_que_muda": None, "justificativa_relevancia": None,
+    "areas_impactadas": [], "tipo_impacto": [], "abrangencia": None,
+    "nivel_impacto": None,
+}
+
+
 def _classificar_e_salvar(registros: list[dict], tem_ia: bool) -> None:
     for registro in registros:
-        ementa = registro.get("ementa", "") or ""
-        texto = registro.get("texto_inteiro_teor")
-
-        # Camada 1: heurística por palavras-chave, sempre roda e nunca falha.
-        c = heuristic_classify.classificar(ementa, texto)
-        registro.update(ia_disponivel=0, fonte_classificacao="heuristica", **c)
-
-        # Camada 2: IA por cima, se configurada. É aqui que o texto integral
-        # vira resumo e leitura de impacto — a heurística só olha palavras.
+        registro.update(_PENDENTE)
         if tem_ia:
             try:
-                c_ia = classificar(ementa, texto)
-                registro.update(ia_disponivel=1, fonte_classificacao="ia", **c_ia)
+                c = classificar(registro.get("ementa", "") or "",
+                                registro.get("texto_inteiro_teor"))
+                registro.update(ia_disponivel=1, fonte_classificacao="ia", **c)
             except ClassificacaoIndisponivel as exc:
-                console.print(f"[yellow]Aviso:[/yellow] falha ao classificar "
-                              f"{registro.get('casa')}/{registro.get('id_externo')} por IA "
-                              f"(mantendo heurística): {exc}")
+                console.print(f"[yellow]Aviso:[/yellow] não foi possível ler "
+                              f"{registro.get('casa')}/{registro.get('id_externo')} "
+                              f"(fica pendente): {exc}")
 
-        # Proposição coletada nunca sai do painel. O julgamento da IA sobre
-        # relevância fica em nivel_impacto (baixo/médio/alto) e na
-        # justificativa, que é o que os filtros usam — `relevante=0` escondia
-        # a proposição por completo, e aí não havia como conferir a
-        # classificação nem achar de novo o que a IA errou.
+        # Proposição coletada nunca sai do painel. O julgamento sobre relevância
+        # fica em nivel_impacto (baixo/médio/alto) e na justificativa, que é o
+        # que os filtros usam — `relevante=0` escondia a proposição por
+        # completo, e aí não havia como conferir a classificação nem achar de
+        # novo o que a leitura errou.
         registro["relevante"] = 1
         storage.salvar(registro)
 
@@ -219,13 +229,21 @@ _FONTES_NOTICIAS = {
 }
 
 
-def _para_monitoramento(c: dict, fonte: str) -> dict:
-    """Traduz a classificação pro formato das tabelas de atos e de agenda. O
-    resumo vai pra `resumo_ia` e não pra `resumo` porque nessas duas tabelas
-    `resumo` já guarda o texto publicado pela própria fonte."""
+# Equivalente de _PENDENTE para as tabelas de atos e de agenda, onde o resumo
+# da leitura vai em `resumo_ia` (ali `resumo` já guarda o texto publicado pela
+# própria fonte).
+_PENDENTE_MONITORAMENTO = {
+    "ia_disponivel": 0, "fonte_classificacao": "pendente", "relevante": 1,
+    "justificativa_relevancia": None, "resumo_ia": None, "o_que_muda": None,
+    "areas_impactadas": [], "tipo_impacto": [], "nivel_impacto": None,
+}
+
+
+def _para_monitoramento(c: dict) -> dict:
+    """Traduz a classificação pro formato das tabelas de atos e de agenda."""
     return {
-        "ia_disponivel": 1 if fonte == "ia" else 0,
-        "fonte_classificacao": fonte,
+        "ia_disponivel": 1,
+        "fonte_classificacao": "ia",
         # Mesma regra das proposições (ver _classificar_e_salvar): item
         # coletado não desaparece do painel. O nível de impacto é o filtro.
         "relevante": 1,
@@ -253,15 +271,14 @@ def _coletar_e_classificar_noticias(dias: int, tem_ia: bool) -> None:
                       f"[bold]{len(novos)}[/bold] ainda não processadas.")
 
         for it in novos:
-            c = heuristic_classify.classificar(it.get("titulo") or "", it.get("resumo"))
-            it.update(_para_monitoramento(c, "heuristica"))
+            it.update(_PENDENTE_MONITORAMENTO)
             if tem_ia:
                 try:
-                    c_ia = classificar_noticia(it.get("titulo") or "", it.get("resumo"))
-                    it.update(_para_monitoramento(c_ia, "ia"))
+                    it.update(_para_monitoramento(
+                        classificar_noticia(it.get("titulo") or "", it.get("resumo"))))
                 except ClassificacaoIndisponivel as exc:
-                    console.print(f"[yellow]Aviso:[/yellow] falha ao classificar publicação "
-                                  f"{it.get('id_externo')} por IA (mantendo heurística): {exc}")
+                    console.print(f"[yellow]Aviso:[/yellow] não foi possível ler a publicação "
+                                  f"{it.get('id_externo')} (fica pendente): {exc}")
             storage.salvar_noticia(it)
 
 
@@ -291,20 +308,63 @@ def _coletar_e_classificar_agenda(dias: int, tem_ia: bool) -> None:
             contexto = " ".join(filter(None, [
                 ev.get("local"), ev.get("detalhamento"), ev.get("participantes"),
             ]))
-            c = heuristic_classify.classificar(ev.get("titulo") or "", contexto)
-            ev.update(_para_monitoramento(c, "heuristica"))
+            ev.update(_PENDENTE_MONITORAMENTO)
             if tem_ia:
                 try:
-                    c_ia = classificar_evento_agenda(
-                        ev.get("titulo") or "", ev.get("autoridade") or "", contexto)
-                    ev.update(_para_monitoramento(c_ia, "ia"))
+                    ev.update(_para_monitoramento(classificar_evento_agenda(
+                        ev.get("titulo") or "", ev.get("autoridade") or "", contexto)))
                 except ClassificacaoIndisponivel as exc:
-                    console.print(f"[yellow]Aviso:[/yellow] falha ao classificar compromisso "
-                                  f"{ev.get('id_externo')} por IA (mantendo heurística): {exc}")
+                    console.print(f"[yellow]Aviso:[/yellow] não foi possível ler o compromisso "
+                                  f"{ev.get('id_externo')} (fica pendente): {exc}")
             storage.salvar_evento_agenda(ev)
 
 
 # ------------------------------------------------------------- relatório --
+
+def _reler_pendentes() -> None:
+    """Relê os itens que ficaram pendentes em coletas anteriores. Sem isto não
+    haveria como recuperá-los: o dedupe é por chave, então uma nova coleta
+    passa direto por eles."""
+    lidos = falhos = 0
+    for row in storage.listar_pendentes("proposicoes"):
+        registro = dict(row)
+        try:
+            registro.update(ia_disponivel=1, fonte_classificacao="ia",
+                            **classificar(registro.get("ementa") or "",
+                                          registro.get("texto_inteiro_teor")))
+            storage.salvar(registro)
+            lidos += 1
+        except ClassificacaoIndisponivel as exc:
+            console.print(f"[yellow]{registro['chave']}: {exc}[/yellow]")
+            falhos += 1
+
+    for row in storage.listar_pendentes("noticias"):
+        it = dict(row)
+        try:
+            it.update(_para_monitoramento(
+                classificar_noticia(it.get("titulo") or "", it.get("resumo"))))
+            storage.salvar_noticia(it)
+            lidos += 1
+        except ClassificacaoIndisponivel as exc:
+            console.print(f"[yellow]{it['chave']}: {exc}[/yellow]")
+            falhos += 1
+
+    for row in storage.listar_pendentes("eventos_agenda"):
+        ev = dict(row)
+        contexto = " ".join(filter(None, [ev.get("local"), ev.get("detalhamento"),
+                                          ev.get("participantes")]))
+        try:
+            ev.update(_para_monitoramento(classificar_evento_agenda(
+                ev.get("titulo") or "", ev.get("autoridade") or "", contexto)))
+            storage.salvar_evento_agenda(ev)
+            lidos += 1
+        except ClassificacaoIndisponivel as exc:
+            console.print(f"[yellow]{ev['chave']}: {exc}[/yellow]")
+            falhos += 1
+
+    console.print(f"\nPendências relidas: [bold]{lidos}[/bold]"
+                  + (f", ainda sem leitura: [bold]{falhos}[/bold]" if falhos else ""))
+
 
 def montar_relatorio(mostrar_todas: bool) -> list:
     linhas = storage.listar_recentes(limite=5000)
@@ -367,15 +427,24 @@ def main() -> None:
         os.environ.get("ANTHROPIC_API_KEY")
         or os.environ.get("GEMINI_API_KEY")
         or os.environ.get("LLM_PROVIDER", "").strip().lower() == "ollama"
-    ) and not args.sem_ia
-    if args.sem_ia:
-        console.print("[cyan]--sem-ia ativo: classificando só por palavras-chave.[/cyan]\n")
+    ) and not args.sem_classificar
+    if args.sem_classificar:
+        console.print("[cyan]--sem-classificar ativo: coletando sem ler. "
+                      "Tudo entra como pendente.[/cyan]\n")
     elif not tem_ia:
         console.print(
-            "[yellow]Nenhuma chave de IA configurada — classificando só por palavras-chave. "
-            "Configure ANTHROPIC_API_KEY, GEMINI_API_KEY ou LLM_PROVIDER=ollama em .env "
-            "para habilitar a leitura do texto integral por IA.[/yellow]\n"
+            "[yellow]Nenhum provedor de leitura configurado — os itens coletados ficam "
+            "pendentes, sem nível de impacto. Configure ANTHROPIC_API_KEY, GEMINI_API_KEY "
+            "ou LLM_PROVIDER=ollama em .env e rode --classificar-pendentes depois.[/yellow]\n"
         )
+
+    if args.classificar_pendentes:
+        if not tem_ia:
+            console.print("[red]--classificar-pendentes precisa de um provedor de leitura "
+                          "configurado no .env.[/red]")
+            return
+        _reler_pendentes()
+        return
 
     coletar_e_classificar(args.dias, tipos, tem_ia, fontes)
 
@@ -391,6 +460,14 @@ def main() -> None:
     if not linhas and not noticias and not eventos_agenda:
         console.print("Nada encontrado no período (use --mostrar-todas para ver tudo).")
         return
+
+    pendentes = storage.contar_pendentes()
+    total_pendente = sum(pendentes.values())
+    if total_pendente:
+        detalhe = ", ".join(f"{n} em {t}" for t, n in pendentes.items() if n)
+        console.print(f"[yellow]{total_pendente} item(ns) sem leitura ({detalhe}). "
+                      f"Aparecem no painel como 'sem leitura'; rode "
+                      f"--classificar-pendentes com um provedor configurado.[/yellow]")
 
     if linhas:
         imprimir_tabela(linhas)

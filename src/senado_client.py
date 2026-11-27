@@ -31,8 +31,8 @@ https://www25.senado.leg.br/web/atividade/materias/-/materia/{codigoMateria}
 Limitação conhecida: o parâmetro `assunto=` da API não filtrou corretamente
 num teste manual (trouxe matérias sem relação com o termo buscado), então
 não há filtro de tema no lado do servidor — igual à Câmara, a seleção de
-relevância fica por conta da camada de heurística/IA em cima do texto
-completo, não de um filtro de tema na consulta.
+relevância fica por conta da leitura do texto completo (ver src/classify.py),
+não de um filtro de tema na consulta.
 
 Limitação conhecida: matérias que também tramitam na Câmara (ou vice-versa)
 não são deduplicadas entre as duas fontes — aparecem como registros

@@ -11,17 +11,34 @@ três frentes:
 3. **Agenda pública** do Presidente e de 15 outras autoridades com poder sobre
    registro, compra, preço, patente e cobertura.
 
-Cada item é classificado em **alto, médio ou baixo impacto** em duas camadas:
+Cada item é classificado em **alto, médio ou baixo impacto** por **leitura do
+texto** (Anthropic Claude, Google Gemini ou Ollama local). Não existe
+classificação por palavra-chave: contar termos não distingue um projeto que
+muda a regra de registro de um que menciona "medicamento" de passagem, e um
+nível de impacto errado é pior que nenhum. O que não pôde ser lido fica
+**pendente** — entra no painel como "sem leitura", com filtro próprio, e espera
+uma próxima passada (`--classificar-pendentes`).
 
-1. **Heurística por palavras-chave** — sempre roda, 100% gratuita,
-   instantânea. Reconhece também empresas e entidades do setor pelo nome.
-2. **IA** (Anthropic Claude, Google Gemini ou Ollama local) — roda por cima
-   quando há provedor configurado e substitui a heurística por uma leitura do
-   texto.
+## A lente é a Eurofarma
 
-Isso significa que o script é útil mesmo sem nenhuma chave de IA, e continua
-funcionando (caindo pra heurística) se a IA falhar por rate limit, falta de
-crédito ou estar fora do ar.
+A pergunta não é "isso é saúde?", é **"o que isso muda para uma farmacêutica
+brasileira de grande porte?"** — genéricos, similares, medicamentos de marca sob
+prescrição, linha hospitalar, isentos e biológicos em expansão, vendidos pelo
+canal farmácia, pelo hospitalar e para compras públicas, sob registro da Anvisa,
+preço da CMED, regra de patente e decisão da Conitec. Movimento de **concorrente**
+conta pela mesma lente: reunião de governo com outro laboratório ou regra que
+favoreça um rival é informação de valor.
+
+Fica em **baixo**, por mais que seja saúde e envolva dinheiro público: EPI,
+insumo de proteção e material de consumo; serviço, consulta e procedimento sem
+medicamento atrelado; força de trabalho de saúde, inclusive imunização de
+categoria profissional; infraestrutura, obra, leito e transporte; dispositivo
+médico, diagnóstico, suplemento, alimento e cosmético; campanha, data
+comemorativa, evento, estatística e painel de dados.
+
+Esperar que a maior parte da lista fique em "baixo" é o resultado correto, não
+uma falha — a maioria absoluta dos PLs de saúde não toca o negócio farmacêutico.
+O critério completo está no prompt de [`src/classify.py`](src/classify.py).
 
 ## Por que ler o texto inteiro
 
@@ -47,8 +64,8 @@ diferentes na tela de detalhe:
 
 A tela de detalhe mostra os três, mais a **ementa oficial** separada (recolhida
 por padrão), porque ementa e articulado divergirem é informação. No rodapé, o
-painel diz de onde saiu a classificação — leitura do texto integral por IA,
-leitura só da ementa, ou palavras-chave sem leitura nenhuma.
+painel diz de onde saiu a classificação — leitura do texto integral, leitura só
+da ementa (quando o PDF não pôde ser extraído), ou nenhuma leitura ainda.
 
 ## Como funciona
 
@@ -56,10 +73,10 @@ leitura só da ementa, ou palavras-chave sem leitura nenhuma.
    [API do Senado](https://legis.senado.leg.br/dadosabertos) por proposições
    apresentadas nos últimos N dias.
 2. Pra cada proposição nova, baixa o PDF do inteiro teor e extrai o texto.
-3. Classifica por palavras-chave (sempre) e, se houver provedor de IA
-   configurado, também via IA — que lê o texto e devolve os três campos acima,
-   as áreas impactadas, o tipo de impacto (tributário, regulatório etc.) e o
-   nível estimado (alto/médio/baixo), substituindo a heurística.
+3. Manda o texto para leitura, que devolve os três campos acima, as áreas
+   impactadas, o tipo de impacto (tributário, regulatório etc.) e o nível
+   estimado (alto/médio/baixo). Sem provedor configurado, o item é gravado
+   como pendente.
 4. Coleta e classifica, pelo mesmo critério, os atos da Anvisa/Ministério da
    Saúde/ANS e os compromissos de agenda das autoridades.
 5. Guarda tudo em um banco SQLite local (`data/radar.db`), identificando cada
@@ -93,8 +110,9 @@ Edite o `.env` e escolha um provedor de IA (opcional — veja "Custo" abaixo):
 - **Ollama** (modelo local, sem chave nem custo por token — veja
   "Classificação local com Ollama" abaixo): defina `LLM_PROVIDER=ollama`.
 
-Sem nenhuma chave configurada, o script funciona normalmente — só usa a
-classificação heurística em vez da IA.
+Sem nenhuma chave configurada, a coleta funciona normalmente, mas nada é
+classificado: os itens ficam pendentes até você configurar um provedor e rodar
+`--classificar-pendentes`.
 
 As APIs da Câmara, do Senado e os feeds dos reguladores são públicos e não
 pedem cadastro. A agenda das autoridades pede `EAGENDAS_TOKEN` (ver seção
@@ -111,7 +129,8 @@ python main.py --tipos PL,PLP,MPV     # tipos de proposição (só afeta a Câma
 python main.py --mostrar-todas        # inclui também os marcados como não relevantes
 python main.py --export relatorio.csv # exporta o relatório
 python main.py --sem-navegador        # não abre o relatório automaticamente
-python main.py --sem-ia               # força heurística mesmo com chave de IA (backfill)
+python main.py --sem-classificar      # só coleta, deixa tudo pendente de leitura
+python main.py --classificar-pendentes  # relê o que ficou pendente em coletas anteriores
 python main.py --sem-monitoramento    # pula atos/agenda, roda só proposições
 python main.py --sem-publicar         # não publica no GitHub Pages ao final
 ```
@@ -178,17 +197,17 @@ própria máquina.
   mais memória — ver `OLLAMA_MODEL` no `.env.example` pra trocar.
 - Se o serviço do Ollama cair no meio de uma execução, o pipeline não
   quebra: `classify.py` levanta `ClassificacaoIndisponivel` e o registro cai
-  de volta pra classificação heurística, do mesmo jeito que já acontece com
-  falha de rede na API paga.
+  de volta como pendente, do mesmo jeito que já acontece com falha de rede na
+  API paga — e `--classificar-pendentes` recupera depois.
 
 ## Preenchendo o histórico (backfill)
 
 Pra processar proposições mais antigas, não só as novas, é só aumentar
 `--dias` (a API da Câmara limita consultas a no máximo ~3 meses de diferença
 entre as datas, então o cliente já quebra automaticamente janelas maiores em
-blocos de até 90 dias). Use `--sem-ia` pra classificar só por heurística
-(grátis) num backfill grande, sem gastar cota de IA — mas note que sem IA não
-há resumo nem "o que muda", só a ementa e as palavras-chave.
+blocos de até 90 dias). Use `--sem-classificar` pra separar as duas etapas num
+backfill grande: primeiro coleta tudo (de graça, só rede), depois roda
+`--classificar-pendentes` para ler em cima do que já está no banco.
 
 Número de referência, já validado: o ano de 2026 (até 01/09) tem **1.055
 proposições** no tema Saúde na Câmara. Rodar a IA em cima de tudo isso,
@@ -277,13 +296,14 @@ segurança.
   separadamente na interface, em vez de tentar (e errar) uma fusão
   automática.
 - **O filtro por tema depende da classificação da própria fonte**, que é
-  ampla. É por isso que a heurística/IA reavaliam e podem marcar nível baixo
+  ampla. É por isso que a leitura reavalia e marca nível baixo com frequência
   dentro de uma busca ampla — mas proposições que a Câmara não rotula no tema
   Saúde não entram na busca.
-- **A heurística é grosseira**: detecta presença de termos, não entende
-  contexto — tende a super-detectar relevância. É um piso de qualidade, não
-  um substituto da IA. Sem IA não há resumo nem "o que muda": o painel cai de
-  volta pra ementa e avisa isso no rodapé do detalhe.
+- **Sem provedor de leitura configurado, nada é classificado.** Os itens ficam
+  pendentes, aparecem no painel como "sem leitura" (há filtro próprio pra eles)
+  e esperam `--classificar-pendentes`. Isso é deliberado: antes havia uma
+  camada de palavras-chave de fallback, e ela errava o nível com frequência —
+  um impacto "alto" que ninguém apurou é pior que um campo vazio.
 - **PDFs escaneados sem camada de texto** não têm o conteúdo extraído; nesse
   caso a classificação volta a usar só a ementa, e o rodapé do detalhe diz
   que o inteiro teor não pôde ser extraído.
@@ -291,10 +311,10 @@ segurança.
   até 60 mil). Projetos muito longos — códigos inteiros, por exemplo — têm o
   fim do texto cortado; o articulado e a justificativa, que são o que decide a
   classificação, vêm antes disso na esmagadora maioria dos casos.
-- Áreas de interesse (hoje: saúde/farma) estão no prompt de
-  [`src/classify.py`](src/classify.py) e nas palavras-chave de
-  [`src/heuristic_classify.py`](src/heuristic_classify.py) — para acompanhar
-  outro setor, ajuste os dois.
+- A lente (hoje: indústria farmacêutica, perfil Eurofarma) está inteira no
+  prompt de [`src/classify.py`](src/classify.py) — inclusive a lista do que
+  **não** conta. Para acompanhar outro setor ou outra empresa, é o único lugar
+  a mexer.
 
 ## Estrutura
 
@@ -308,8 +328,7 @@ src/ans_news_client.py     publicações da ANS (sitemap, sem chave)
 src/agenda_presidente_client.py  agenda do Presidente (gov.br/planalto, sem chave)
 src/eagendas_client.py     agenda de 16 autoridades via API do e-Agendas/CGU (precisa de token)
 src/pdf_extract.py         download e extração do texto integral do inteiro teor
-src/heuristic_classify.py  classificação por palavras-chave (sem IA, sempre roda)
-src/classify.py            prompt e chamadas às APIs da Anthropic / Gemini / Ollama
+src/classify.py            a lente (prompt) e as chamadas à Anthropic / Gemini / Ollama
 src/storage.py             persistência em SQLite (proposições + atos + agenda)
 src/report.py              gera dados.js e monta o HTML das 4 páginas a partir de frontend/
 src/publish.py             publicação automática no GitHub Pages (copia pra docs/ + git push)

@@ -258,6 +258,44 @@ def salvar_evento_agenda(registro: dict) -> None:
         _gravar(conn, "eventos_agenda", _CAMPOS_AGENDA, registro)
 
 
+# ---------------------------------------------------------------- pendentes --
+#
+# Item gravado com fonte_classificacao = 'pendente' é o que foi coletado mas
+# não pôde ser lido — sem provedor de IA configurado, ou a leitura falhou. Como
+# o dedupe é por chave, uma coleta seguinte nunca voltaria nele sozinha; estas
+# duas funções são o que permite reler o atraso depois
+# (main.py --classificar-pendentes).
+
+_TABELAS = ("proposicoes", "noticias", "eventos_agenda")
+
+
+def _checar_tabela(tabela: str) -> str:
+    if tabela not in _TABELAS:
+        raise ValueError(f"tabela desconhecida: {tabela!r} (use uma de {_TABELAS})")
+    return tabela
+
+
+def listar_pendentes(tabela: str, limite: int = 1000) -> list[sqlite3.Row]:
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        return conn.execute(
+            f"SELECT * FROM {_checar_tabela(tabela)} "
+            "WHERE fonte_classificacao = 'pendente' OR fonte_classificacao IS NULL "
+            "LIMIT ?", (limite,)
+        ).fetchall()
+
+
+def contar_pendentes() -> dict[str, int]:
+    with _connect() as conn:
+        return {
+            t: conn.execute(
+                f"SELECT COUNT(*) FROM {t} "
+                "WHERE fonte_classificacao = 'pendente' OR fonte_classificacao IS NULL"
+            ).fetchone()[0]
+            for t in _TABELAS
+        }
+
+
 def listar_eventos_recentes(limite: int = 2000) -> list[sqlite3.Row]:
     with _connect() as conn:
         conn.row_factory = sqlite3.Row

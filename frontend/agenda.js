@@ -101,7 +101,7 @@
     const autoridade = el.fAutoridade.value;
     const nivel = el.fNivel.dataset.value;
     if (autoridade !== 'todos' && ev.autoridade !== autoridade) return false;
-    if (nivel !== 'todos' && ev.nivel !== nivel) return false;
+    if (nivel !== 'todos' && (ev.nivel || 'sem') !== nivel) return false;
     if (busca) {
       const alvo = (ev.titulo + ' ' + (ev.local || '') + ' ' + (ev.autoridade || '') + ' ' +
                     (ev.cargo || '') + ' ' + (ev.detalhamento || '') + ' ' +
