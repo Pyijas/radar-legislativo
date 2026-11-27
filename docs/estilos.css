@@ -1516,3 +1516,22 @@ html[data-cal="anterior"]::view-transition-new(cal-grid) { animation: cal-entra-
 .prazo.aberto.urgente { color: var(--high); border-color: color-mix(in srgb, var(--high) 50%, transparent); }
 .prazo.fechado, .prazo.sem { opacity: 0.75; }
 .mon-card .tags { margin-top: 0.7rem; }
+
+
+/* Selo de procedência: discreto de propósito. É um aviso de confiabilidade,
+   não um dado do item — quem lê o painel precisa saber se aquele nível saiu
+   de leitura ou de correspondência de termos, mas sem competir com o nível. */
+.proc {
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.4rem;
+  border-radius: 2px;
+  border: 1px dashed var(--rule-strong);
+  color: var(--ink-3);
+  white-space: nowrap;
+  cursor: help;
+}
+.proc.triagem { border-color: color-mix(in srgb, var(--mid) 55%, transparent); color: var(--mid); }
+.proc.pendente { opacity: 0.8; }

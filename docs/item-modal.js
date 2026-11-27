@@ -47,6 +47,7 @@ const RadarModal = (function () {
             'title="' + (salvo ? 'Remover dos salvos' : 'Salvar') + '" ' +
             'aria-label="' + (salvo ? 'Remover dos salvos' : 'Salvar') + '">' + ico('estrela') + '</button>' +
           '<span class="badge ' + nivel + '">' + esc(d.nivel || 'sem leitura') + '</span>' +
+          seloProcedencia(d.fonte) +
         '</div>' +
         '<div class="item-meta">' + metaHtml(d, false) + '</div>' +
         '<p class="resumo clamp">' + esc(d.resumo) + '</p>' +
@@ -111,16 +112,21 @@ const RadarModal = (function () {
   // dão leituras de qualidade muito diferente, e quem usa o painel precisa
   // saber qual das duas está vendo antes de confiar no nível de impacto.
   function provenienciaTexto(d) {
-    if (d.fonte !== 'ia') {
-      return 'Ainda não lida. O texto foi coletado, mas ninguém avaliou o impacto — '
-           + 'por isso não há nível aqui. Leia a ementa e o inteiro teor.';
+    const extraido = d.charsTexto > 0
+      ? 'O Python extraiu ' + (d.charsTexto >= 1000
+          ? '~' + Math.round(d.charsTexto / 1000) + ' mil' : d.charsTexto) + ' caracteres do PDF.'
+      : 'O inteiro teor não pôde ser extraído do PDF.';
+
+    if (d.fonte === 'ia') return extraido + ' Lido e classificado por IA.';
+    if (d.fonte === 'manual') {
+      return extraido + ' Lido e classificado à mão, não pelo pipeline — '
+           + 'a leitura é de quem escreveu, não de um modelo.';
     }
-    if (d.charsTexto > 0) {
-      const mil = Math.round(d.charsTexto / 1000);
-      return 'Leitura do texto integral da proposição ('
-           + (mil >= 1 ? '~' + mil + ' mil' : d.charsTexto) + ' caracteres).';
+    if (d.fonte === 'triagem') {
+      return extraido + ' Nível atribuído por correspondência de termos, sem leitura '
+           + 'detalhada: confira o texto antes de decidir.';
     }
-    return 'O inteiro teor não pôde ser extraído — leitura feita só pela ementa.';
+    return extraido + ' Ainda não lida: ninguém avaliou o impacto, por isso não há nível aqui.';
   }
 
   function linksHtml(d) {

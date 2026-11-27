@@ -34,6 +34,7 @@
       '<div class="mon-card-topo">' +
         '<span class="orgao">' + esc(n.fonteLabel) + '</span>' +
         '<span class="badge ' + (n.nivel || 'sem') + '">' + esc(n.nivel || 'sem leitura') + '</span>' +
+        seloProcedencia(n.fonteClassificacao) +
         '<span class="data">' + esc(n.data) + '</span>' +
       '</div>' +
       '<a class="titulo" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.titulo) + '</a>' +
