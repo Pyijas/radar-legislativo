@@ -48,6 +48,7 @@ const RadarModal = (function () {
             'aria-label="' + (salvo ? 'Remover dos salvos' : 'Salvar') + '">' + ico('estrela') + '</button>' +
           '<span class="badge ' + nivel + '">' + esc(d.nivel || 'sem leitura') + '</span>' +
           seloProcedencia(d.fonte) +
+          seloEtapa(d) +
         '</div>' +
         '<div class="item-meta">' + metaHtml(d, false) + '</div>' +
         '<p class="resumo clamp">' + esc(d.resumo) + '</p>' +
@@ -69,6 +70,9 @@ const RadarModal = (function () {
     just: document.getElementById('modalJust'),
     ementaWrap: document.getElementById('modalEmentaWrap'),
     ementa: document.getElementById('modalEmenta'),
+    trilha: document.getElementById('modalTrilha'),
+    trilhaPassos: document.getElementById('modalTrilhaPassos'),
+    trilhaNota: document.getElementById('modalTrilhaNota'),
     situacaoWrap: document.getElementById('modalSituacaoWrap'),
     situacao: document.getElementById('modalSituacao'),
     proveniencia: document.getElementById('modalProveniencia'),
@@ -142,6 +146,51 @@ const RadarModal = (function () {
     return links.join('');
   }
 
+  const ETAPAS = window.RADAR_ETAPAS || [];
+
+  // Rótulo curto para a lista: só o nome da etapa, que é o que cabe ali.
+  function seloEtapa(d) {
+    if (!d.etapaRotulo) return '';
+    const classe = d.etapa === 'encerrada' ? ' encerrada'
+                 : d.etapa === 'lei' ? ' lei' : '';
+    return '<span class="etapa' + classe + '" title="' + esc(d.etapaDescricao || '') + '">'
+         + esc(d.etapaRotulo) + '</span>';
+  }
+
+  // A trilha completa, no detalhe. Passo anterior fica preenchido, o atual
+  // marcado, os seguintes apagados — a leitura é "quanto já andou".
+  function pintarTrilha(d) {
+    if (!d.etapaRotulo) {
+      // Sem etapa reconhecida não se inventa posição: mostra só o aviso.
+      modalEl.trilha.hidden = !d.tramitacaoDesc;
+      modalEl.trilhaPassos.innerHTML = '';
+      modalEl.trilhaNota.textContent = d.tramitacaoDesc
+        ? 'Etapa não identificada a partir da situação oficial “' + d.tramitacaoDesc + '”.'
+        : '';
+      return;
+    }
+    modalEl.trilha.hidden = false;
+
+    if (d.etapa === 'encerrada') {
+      modalEl.trilhaPassos.innerHTML =
+        '<li class="passo encerrada atual"><span class="bolha"></span>'
+        + '<span class="rotulo">Encerrada</span></li>';
+    } else {
+      modalEl.trilhaPassos.innerHTML = ETAPAS.map(function (e, i) {
+        const estado = i < d.etapaIndice ? 'feito' : i === d.etapaIndice ? 'atual' : 'futuro';
+        return '<li class="passo ' + estado + '" title="' + esc(e.descricao) + '">'
+             + '<span class="bolha"></span><span class="rotulo">' + esc(e.rotulo) + '</span></li>';
+      }).join('');
+    }
+
+    const partes = [];
+    if (d.etapaDescricao) partes.push(d.etapaDescricao + '.');
+    if (d.tramitacaoDesc) partes.push('Situação oficial: “' + d.tramitacaoDesc + '”');
+    if (d.orgao) partes.push('em ' + d.orgao);
+    if (d.tramitacaoData) partes.push('desde ' + d.tramitacaoData);
+    modalEl.trilhaNota.textContent = partes.join(' ').replace(' em ', ', em ').replace(' desde ', ', desde ') + '.';
+  }
+
   function abrirModal(d) {
     ultimoFoco = document.activeElement;
     const nivel = d.nivel || 'sem';
@@ -149,6 +198,7 @@ const RadarModal = (function () {
     modalEl.badge.textContent = d.nivel || 'sem leitura';
     modalEl.titulo.innerHTML = '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.pl) + '</a>';
     modalEl.meta.innerHTML = metaHtml(d, true);
+    pintarTrilha(d);
 
     // "O que o projeto faz" só se houver resumo da IA; sem IA o `resumo` que
     // vem do report.py é a própria ementa, e repetir a ementa aqui e no bloco
