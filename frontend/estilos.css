@@ -12,8 +12,7 @@
    três níveis continuem distinguíveis à primeira vista — inclusive por quem
    não separa bem vermelho e verde.
    No tema escuro o azul da marca é escuro demais para texto, então entra uma
-   versão clareada; o logo em si vai sempre sobre chip branco, como marca se
-   aplica.
+   versão clareada.
    Sem emoji em lugar nenhum: todo ícone é <svg><use href="#ico-*"></svg>,
    definido no sprite de _base.html.
    ========================================================================== */
@@ -191,27 +190,6 @@ a { color: inherit; }
   animation: sweep 5.5s linear infinite;
 }
 @keyframes sweep { to { transform: rotate(360deg); } }
-
-/* O logo da lente, à direita do nome do painel. Chip branco fixo em ambos os
-   temas, com um fio de separação antes dele para deixar claro que é outra
-   coisa: o painel não é da Eurofarma, é lido pela ótica dela. */
-.lente {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 0.85rem;
-  padding: 0.3rem 0.55rem;
-  background: #fff;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0, 24, 64, .08);
-  flex: none;
-}
-.lente img {
-  display: block;
-  height: 17px;
-  width: auto;
-}
-@media (max-width: 720px) { .lente { display: none; } }
 
 .brand h1 {
   margin: 0;

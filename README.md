@@ -35,11 +35,11 @@ produziu:
 | `triagem` | o nível saiu de correspondência de termos, com texto de template — sem leitura detalhada |
 | `pendente` | ninguém leu |
 
-**Hoje não há nenhum item `ia`**: o `.env` aponta para Ollama, o serviço não
-está no ar e não há chave de API, então `classify.py` nunca executou com
-sucesso. Toda a classificação atual é `manual` ou `triagem`. Para o pipeline
-rodar de verdade, suba o Ollama (ou preencha uma chave) e execute
-`--classificar-pendentes`.
+**Hoje não há nenhum item `ia`, e isso é a combinação, não uma falha**: a
+classificação é feita por leitura em conversa, não por API paga. O
+`classify.py` existe e funciona para o dia em que houver provedor, mas o fluxo
+normal é coletar com o pipeline e classificar à mão por cima do texto que o
+`pypdf` extraiu.
 
 Isso foi corrigido em 27/11/2026: antes, tudo que não estava pendente era
 gravado como `ia`, e o rodapé do painel anunciava "leitura do texto integral"
@@ -239,6 +239,13 @@ Número de referência, já validado: o ano de 2026 (até 01/09) tem **1.055
 proposições** no tema Saúde na Câmara. Rodar a IA em cima de tudo isso,
 lendo o texto integral de cada uma, custa **~$6 a $30** dependendo do
 provedor.
+
+## O painel é local
+
+Publicar deixou de ser o padrão em 04/12/2026, a pedido do usuário: o painel
+voltou a ser privado. `main.py` gera `data/relatorio.html` e abre no navegador;
+`docs/` saiu do repositório e está no `.gitignore`. Para voltar a servir
+página, existe `--publicar`.
 
 ## Painel e "Minhas salvas"
 

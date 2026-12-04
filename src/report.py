@@ -30,7 +30,6 @@ _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 _ARQUIVOS_ESTATICOS = [
     "estilos.css", "helpers.js", "item-modal.js",
     "brasil.js", "noticias.js", "agenda.js", "editais.js", "salvos.js",
-    "eurofarma.png",
 ]
 _CHART_CDN_TPL = '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>\n'
 
