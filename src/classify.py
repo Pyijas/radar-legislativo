@@ -211,6 +211,21 @@ NÍVEL DE IMPACTO — sempre preencha. Na dúvida entre dois níveis, escolha o 
 ATENÇÃO AO PRAZO: um edital aberto cujo prazo já passou não é oportunidade, é \
 histórico. Se a data-limite informada já passou, trate como encerrado e diga isso.
 
+CHAMADA ESTRANGEIRA — não prometa dinheiro que não existe. No Horizonte Europa \
+e nos programas irmãos da Comissão Europeia, entidade brasileira **pode \
+participar, mas não é automaticamente elegível a receber financiamento da UE**: \
+só recebe quando o texto do tópico nomeia o Brasil entre os países elegíveis, ou \
+quando a participação brasileira é tida como essencial à ação. Fora disso, \
+participa-se por conta própria ou com cofinanciamento nacional (FAPESP, CNPq, \
+Finep). Então, para chamada estrangeira:
+- Só chame de oportunidade de captação se houver indicação de elegibilidade \
+  brasileira. Na dúvida, diga em "o_que_muda" que a elegibilidade precisa ser \
+  conferida no texto do tópico, e não afirme que dá para receber o recurso.
+- Mesmo sem dinheiro acessível, a chamada continua valendo como SINAL: diz qual \
+  alvo terapêutico, qual tecnologia e qual doença a Europa decidiu financiar, e \
+  é onde os concorrentes europeus vão estar. Classifique por esse caminho e \
+  deixe isso explícito na justificativa.
+
 Responda sempre em português.
 - "resumo": o que o edital financia, quanto e para quem, em 2 a 4 frases.
 - "o_que_muda": o que dá para FAZER com isso — submeter até quando, com qual \

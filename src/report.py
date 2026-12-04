@@ -30,6 +30,7 @@ _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 _ARQUIVOS_ESTATICOS = [
     "estilos.css", "helpers.js", "item-modal.js",
     "brasil.js", "noticias.js", "agenda.js", "editais.js", "salvos.js",
+    "eurofarma.png",
 ]
 _CHART_CDN_TPL = '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>\n'
 
@@ -115,7 +116,8 @@ def _linha_noticia_para_dado(n: dict) -> dict:
     }
 
 
-_FONTE_EDITAL_LABEL = {"finep": "Finep", "embrapii": "EMBRAPII"}
+_FONTE_EDITAL_LABEL = {"finep": "Finep", "embrapii": "EMBRAPII",
+                        "eu": "Comissão Europeia"}
 
 
 def _linha_edital_para_dado(e: dict) -> dict:

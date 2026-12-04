@@ -3,8 +3,17 @@
    --------------------------------------------------------------------------
    Referência: boletim de inteligência regulatória. Registros separados por
    régua (não cartões flutuantes), números em serif editorial, metadados em
-   mono tabular. Paleta de tinta sobre papel — verde-garrafa institucional
-   como acento, óxido/ocre/sálvia como sinais de impacto.
+   mono tabular.
+
+   Paleta: identidade da Eurofarma — azul #00358E e amarelo #FBE100, as duas
+   cores medidas no próprio logo. O azul é o acento institucional; o amarelo
+   vira o sinal de impacto médio, onde rende contraste sem brigar com o azul.
+   Alto fica em óxido (vermelho) e baixo em cinza-azulado neutro, para que os
+   três níveis continuem distinguíveis à primeira vista — inclusive por quem
+   não separa bem vermelho e verde.
+   No tema escuro o azul da marca é escuro demais para texto, então entra uma
+   versão clareada; o logo em si vai sempre sobre chip branco, como marca se
+   aplica.
    Sem emoji em lugar nenhum: todo ícone é <svg><use href="#ico-*"></svg>,
    definido no sprite de _base.html.
    ========================================================================== */
@@ -24,20 +33,23 @@
   --rule: #dce0da;
   --rule-strong: #c3c9c0;
 
-  --accent: #14503f;
-  --accent-2: #1f6b54;
-  --accent-wash: #e7efea;
+  --marca-azul: #00358E;
+  --marca-amarelo: #FBE100;
 
-  --high: #98261a;
-  --high-wash: #f7e9e6;
-  --mid: #825812;
-  --mid-wash: #f6eedf;
-  --low: #33624c;
-  --low-wash: #e8f0ea;
-  --none: #8a938d;
+  --accent: #00358E;
+  --accent-2: #0a4fb8;
+  --accent-wash: #e6ecf7;
 
-  --shadow-lift: 0 1px 0 rgba(18, 23, 26, .04), 0 12px 28px -20px rgba(18, 23, 26, .35);
-  --shadow-modal: 0 40px 80px -32px rgba(10, 16, 13, .45);
+  --high: #a8261c;
+  --high-wash: #f9e9e7;
+  --mid: #7d6100;
+  --mid-wash: #fbf3cf;
+  --low: #51627d;
+  --low-wash: #e9edf3;
+  --none: #8b94a0;
+
+  --shadow-lift: 0 1px 0 rgba(0, 24, 64, .05), 0 12px 28px -20px rgba(0, 24, 64, .38);
+  --shadow-modal: 0 40px 80px -32px rgba(0, 20, 56, .48);
 
   --serif: "Newsreader", Georgia, "Times New Roman", serif;
   --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -49,29 +61,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #0d110f;
-    --paper-deep: #090c0a;
-    --surface: #141915;
-    --surface-alt: #11150f;
+    --paper: #0b0f16;
+    --paper-deep: #070a10;
+    --surface: #121823;
+    --surface-alt: #0f141d;
 
-    --ink: #e7ece6;
-    --ink-2: #b3bdb6;
-    --ink-3: #7c8880;
+    --ink: #e6eaf2;
+    --ink-2: #b0b9c8;
+    --ink-3: #7a8699;
 
-    --rule: #232a25;
-    --rule-strong: #333c35;
+    --rule: #1f2735;
+    --rule-strong: #2e3849;
 
-    --accent: #5fb292;
-    --accent-2: #7ec9aa;
-    --accent-wash: #16231d;
+    --marca-azul: #00358E;
+    --marca-amarelo: #FBE100;
 
-    --high: #d9695a;
-    --high-wash: #2a1713;
-    --mid: #c29851;
-    --mid-wash: #261e10;
-    --low: #6fae8c;
-    --low-wash: #13231a;
-    --none: #77827b;
+    --accent: #7aa8ec;
+    --accent-2: #9bc2f6;
+    --accent-wash: #0f1c33;
+
+    --high: #e0776a;
+    --high-wash: #2a1512;
+    --mid: #e3ce3a;
+    --mid-wash: #26220c;
+    --low: #8fa3c0;
+    --low-wash: #141b26;
+    --none: #76829a;
 
     --shadow-lift: 0 1px 0 rgba(0, 0, 0, .4), 0 14px 30px -22px rgba(0, 0, 0, .9);
     --shadow-modal: 0 40px 90px -30px rgba(0, 0, 0, .8);
@@ -79,25 +94,27 @@
 }
 
 :root[data-theme="dark"] {
-  --paper: #0d110f;
-  --paper-deep: #090c0a;
-  --surface: #141915;
-  --surface-alt: #11150f;
-  --ink: #e7ece6;
-  --ink-2: #b3bdb6;
-  --ink-3: #7c8880;
-  --rule: #232a25;
-  --rule-strong: #333c35;
-  --accent: #5fb292;
-  --accent-2: #7ec9aa;
-  --accent-wash: #16231d;
-  --high: #d9695a;
-  --high-wash: #2a1713;
-  --mid: #c29851;
-  --mid-wash: #261e10;
-  --low: #6fae8c;
-  --low-wash: #13231a;
-  --none: #77827b;
+  --paper: #0b0f16;
+  --paper-deep: #070a10;
+  --surface: #121823;
+  --surface-alt: #0f141d;
+  --ink: #e6eaf2;
+  --ink-2: #b0b9c8;
+  --ink-3: #7a8699;
+  --rule: #1f2735;
+  --rule-strong: #2e3849;
+  --marca-azul: #00358E;
+  --marca-amarelo: #FBE100;
+  --accent: #7aa8ec;
+  --accent-2: #9bc2f6;
+  --accent-wash: #0f1c33;
+  --high: #e0776a;
+  --high-wash: #2a1512;
+  --mid: #e3ce3a;
+  --mid-wash: #26220c;
+  --low: #8fa3c0;
+  --low-wash: #141b26;
+  --none: #76829a;
   --shadow-lift: 0 1px 0 rgba(0, 0, 0, .4), 0 14px 30px -22px rgba(0, 0, 0, .9);
   --shadow-modal: 0 40px 90px -30px rgba(0, 0, 0, .8);
 }
@@ -174,6 +191,27 @@ a { color: inherit; }
   animation: sweep 5.5s linear infinite;
 }
 @keyframes sweep { to { transform: rotate(360deg); } }
+
+/* O logo da lente, à direita do nome do painel. Chip branco fixo em ambos os
+   temas, com um fio de separação antes dele para deixar claro que é outra
+   coisa: o painel não é da Eurofarma, é lido pela ótica dela. */
+.lente {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.85rem;
+  padding: 0.3rem 0.55rem;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0, 24, 64, .08);
+  flex: none;
+}
+.lente img {
+  display: block;
+  height: 17px;
+  width: auto;
+}
+@media (max-width: 720px) { .lente { display: none; } }
 
 .brand h1 {
   margin: 0;
@@ -1535,3 +1573,14 @@ html[data-cal="anterior"]::view-transition-new(cal-grid) { animation: cal-entra-
 }
 .proc.triagem { border-color: color-mix(in srgb, var(--mid) 55%, transparent); color: var(--mid); }
 .proc.pendente { opacity: 0.8; }
+
+
+/* Aviso de não-vínculo no rodapé. Discreto, mas presente em toda página:
+   o painel é público e carrega um logo que não é dele. */
+footer .aviso {
+  margin: 0.7rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--ink-3);
+  max-width: 78ch;
+}

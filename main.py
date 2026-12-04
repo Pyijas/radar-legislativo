@@ -67,7 +67,8 @@ from rich.table import Table
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from src import (
     agenda_presidente_client, ans_news_client, anvisa_news_client, camara_client,
-    eagendas_client, embrapii_client, finep_client, pdf_extract, publish, report,
+    eagendas_client, embrapii_client, eu_funding_client, finep_client, pdf_extract,
+    publish, report,
     saude_news_client, senado_client, storage,
 )
 from src.classify import (
@@ -333,6 +334,11 @@ def _coletar_e_classificar_agenda(dias: int, tem_ia: bool) -> None:
 _FONTES_EDITAIS = {
     "finep": finep_client,
     "embrapii": embrapii_client,
+    # Portal da Comissão Europeia. Entra porque entidade brasileira pode
+    # participar do Horizonte Europa — mas raramente é elegível a receber
+    # dinheiro da UE (ver src/eu_funding_client.py). Vale sempre como sinal
+    # de para onde a pesquisa farmacêutica europeia está indo.
+    "eu": eu_funding_client,
 }
 
 

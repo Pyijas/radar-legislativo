@@ -298,6 +298,22 @@ Duas fontes, e cada uma exigiu um caminho diferente:
   mesma API que o site usa. Traz as ~480 chamadas do acervo com campos
   estruturados, incluindo tema, público-alvo, contrapartida e **prazo de
   submissão**.
+- **Comissão Europeia** ([`src/eu_funding_client.py`](src/eu_funding_client.py)) — o
+  Funding & Tenders Portal expõe uma API de busca pública que responde com a
+  chave genérica `SEDIA`. **Pegadinha**: `query` e `languages` têm de ir como
+  partes *de arquivo* do multipart, com content-type JSON; como campos de texto
+  a API devolve 500 sem dizer por quê. O cliente monitora só os programas de
+  saúde (HLTH, IHI, EDCTP3, EU4Health, Missão Câncer) — decisão de escopo de
+  fonte, não filtro de conteúdo: sem ela a busca traz biodiversidade e esporte.
+  Como na Finep, o campo `status` mente (marca "Open" tópico vencido em 2023),
+  então quem decide se está aberta é a data.
+
+  **Não prometa dinheiro que não existe**: entidade brasileira pode participar
+  do Horizonte Europa mas **não é automaticamente elegível a receber recurso da
+  UE** — só quando o tópico nomeia o Brasil ou considera a participação
+  essencial. O prompt de edital carrega essa ressalva, e toda chamada europeia
+  no painel a repete em "o que muda". Elas valem sempre como sinal de para onde
+  a pesquisa farmacêutica europeia está indo.
 - **EMBRAPII** ([`src/embrapii_client.py`](src/embrapii_client.py)) — o custom
   post type das chamadas não está exposto na REST API do WordPress e a página
   de arquivo monta a lista por JavaScript. O caminho que funciona é o sitemap
