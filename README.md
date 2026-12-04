@@ -32,7 +32,7 @@ produziu:
 |---|---|
 | `ia` | o pipeline leu: `src/classify.py` chamou um modelo com o texto |
 | `manual` | alguém leu o item e escreveu a classificação à mão |
-| `triagem` | o nível saiu de correspondência de termos, com texto de template — sem leitura detalhada |
+| `triagem` | o nível saiu de correspondência de termos, com texto de template — sem leitura detalhada. **Proibido na agenda**: `storage.salvar_evento_agenda()` recusa |
 | `pendente` | ninguém leu |
 
 **Hoje não há nenhum item `ia`, e isso é a combinação, não uma falha**: a
@@ -44,6 +44,24 @@ normal é coletar com o pipeline e classificar à mão por cima do texto que o
 Isso foi corrigido em 27/11/2026: antes, tudo que não estava pendente era
 gravado como `ia`, e o rodapé do painel anunciava "leitura do texto integral"
 para classificação que tinha sido escrita à mão.
+
+### Agenda nunca por palavra-chave
+
+Instrução explícita do usuário em 04/12/2026, e há uma trava no código para
+garanti-la: `storage.salvar_evento_agenda()` recusa `fonte_classificacao =
+'triagem'`.
+
+O motivo é concreto. Eu tinha classificado 48 compromissos por regra de termo
+("tem empresa da lista no registro → alto") e descartado outros 308 por não
+casarem com termo nenhum. Isso erra nos dois sentidos: a **Vertex** não estava
+na minha lista de empresas e passou batido em três agendas distintas; e os
+registros que a regra descartou traziam, no detalhamento, coisas como *"os
+impactos da entrada em vigor da integralidade do Most Favored Nation"* (Amgen
+com a Conitec) e *"oportunidades de desenvolvimento e produção de medicamentos
+envolvendo Brasil e China"* (Eurofarma com o CEIS).
+
+O registro do e-Agendas tem uma linha e diz quem se reuniu com quem sobre o
+quê. Decidir impacto pela presença de uma palavra nele é adivinhar.
 
 ## A lente é a Eurofarma
 

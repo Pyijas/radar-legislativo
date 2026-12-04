@@ -18,7 +18,8 @@ sem baixar tudo de novo.
   ia       o pipeline leu — src/classify.py chamou um modelo com o texto
   manual   Claude leu o item em conversa e escreveu a classificação à mão
   triagem  o nível saiu de correspondência de termos e o texto é template;
-           não houve leitura detalhada
+           não houve leitura detalhada. **Proibido em `eventos_agenda`** —
+           ver a trava em salvar_evento_agenda()
   pendente ninguém leu
 
 Até 27/11/2026 tudo que não estava pendente era gravado como 'ia', o que era
@@ -338,6 +339,18 @@ def ja_processado_evento(autoridade: str, id_externo: str) -> bool:
 
 def salvar_evento_agenda(registro: dict) -> None:
     registro = dict(registro)
+    # Agenda NUNCA é classificada por palavra-chave — instrução explícita do
+    # usuário em 04/12/2026, depois de eu ter feito exatamente isso: 48
+    # compromissos receberam nível por regra de termo e outros 308 foram
+    # descartados por não casarem com termo nenhum. O registro do e-Agendas é
+    # de uma linha e diz quem se reuniu com quem; decidir impacto a partir da
+    # presença de uma palavra nele é adivinhar, e some com encontro que
+    # importa só porque a empresa não estava na lista (foi o caso da Vertex).
+    # A trava é aqui, no caminho de gravação, para não depender de disciplina.
+    if registro.get("fonte_classificacao") == "triagem":
+        raise ValueError(
+            "agenda não aceita classificação por triagem de palavra-chave; "
+            "leia o compromisso ou deixe como 'pendente'")
     registro["chave"] = _chave_agenda(registro["autoridade"], registro["id_externo"])
     with _connect() as conn:
         _gravar(conn, "eventos_agenda", _CAMPOS_AGENDA, registro)
