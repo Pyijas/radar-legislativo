@@ -34,7 +34,6 @@ Uso:
     python main.py --tipos PL,PLP       # restringe os tipos (só afeta a Câmara)
     python main.py --export relatorio.csv
     python main.py --mostrar-todas      # inclui os marcados como não relevantes
-    python main.py --publicar           # publica no GitHub Pages (desligado por padrão)
     python main.py --sem-navegador      # não abre o relatório automaticamente
     python main.py --sem-classificar    # só coleta, deixa tudo pendente de leitura
     python main.py --classificar-pendentes   # lê o que ficou pendente em coletas anteriores
@@ -111,12 +110,8 @@ def parse_args() -> argparse.Namespace:
                    help="pula a coleta de publicações e de agenda, roda só as proposições")
     p.add_argument("--dias-monitoramento", type=int, default=None,
                    help="janela de dias pra publicações/agenda (padrão: o mesmo valor de --dias)")
-    # Publicar deixou de ser o padrão em 04/12/2026, a pedido do usuário: o
-    # painel voltou a ser privado. O relatório fica em data/relatorio.html e
-    # abre no navegador local. --publicar é a porta de saída explícita, para
-    # o dia em que o repositório voltar a servir página.
-    p.add_argument("--publicar", action="store_true",
-                   help="publica em docs/ e empurra para o GitHub Pages (desligado por padrão)")
+    p.add_argument("--sem-publicar", action="store_true",
+                   help="não publica no GitHub Pages ao final")
     return p.parse_args()
 
 
@@ -556,7 +551,7 @@ def main() -> None:
     if not args.sem_navegador:
         webbrowser.open(caminho_html.as_uri())
 
-    if args.publicar:
+    if not args.sem_publicar:
         publicado, msg = publish.publicar(caminho_html)
         console.print(f"[{'green' if publicado else 'yellow'}]{msg}[/]")
 

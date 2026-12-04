@@ -6,5 +6,3 @@ venv/
 .venv/
 *.egg-info/
 
-# O painel voltou a ser privado em 04/12/2026: nada de docs/ no repositório.
-docs/

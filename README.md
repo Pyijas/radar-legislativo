@@ -258,13 +258,6 @@ proposições** no tema Saúde na Câmara. Rodar a IA em cima de tudo isso,
 lendo o texto integral de cada uma, custa **~$6 a $30** dependendo do
 provedor.
 
-## O painel é local
-
-Publicar deixou de ser o padrão em 04/12/2026, a pedido do usuário: o painel
-voltou a ser privado. `main.py` gera `data/relatorio.html` e abre no navegador;
-`docs/` saiu do repositório e está no `.gitignore`. Para voltar a servir
-página, existe `--publicar`.
-
 ## Painel e "Minhas salvas"
 
 O painel tem quatro páginas, montadas por `src/report.py` a partir dos
