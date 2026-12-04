@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300;6..72,400;6..72,500&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;450;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=20261127105151">
+<link rel="stylesheet" href="estilos.css?v=20261204075059">
 </head>
 <body>
 
@@ -39,6 +39,11 @@
       <span>
         <h1 id="marcaTitulo">Radar Legislativo</h1>
         <span class="sub" id="marcaSub">Sua seleção</span>
+      </span>
+      <!-- Logo sempre sobre chip branco: o azul da marca (#00358E) é escuro
+           demais para ficar legível no tema escuro, e marca não se recolore. -->
+      <span class="lente" title="A leitura do painel é feita pela lente da Eurofarma">
+        <img src="eurofarma.png" alt="Eurofarma" width="233" height="72">
       </span>
     </a>
     <nav class="topbar-right">
@@ -149,15 +154,20 @@
   <footer>
     <div class="wrap">
       Dados públicos das APIs e serviços oficiais da Câmara dos Deputados, do Senado Federal,
-      da Anvisa, do Ministério da Saúde, da ANS, da Presidência da República e do e-Agendas/CGU.
-      Classificação de impacto revisada item a item.
+      da Anvisa, do Ministério da Saúde, da ANS, da Presidência da República, do e-Agendas/CGU,
+      da Finep, da EMBRAPII e do Funding &amp; Tenders Portal da Comissão Europeia.
       <a href="https://github.com/Pyijas/radar-legislativo" target="_blank" rel="noopener">Ver código-fonte</a>.
+      <!-- Esta página é pública. O logo marca a lente de análise, não a origem:
+           sem este aviso, um leitor de fora leria o painel como material oficial. -->
+      <p class="aviso">Projeto pessoal de acompanhamento legislativo, sem vínculo oficial com a
+      Eurofarma. O logo indica apenas a lente usada para avaliar impacto — nenhum conteúdo aqui
+      é comunicação da empresa.</p>
     </div>
   </footer>
 
-<script src="dados.js?v=20261127105151"></script>
-<script src="helpers.js?v=20261127105151"></script>
-<script src="item-modal.js?v=20261127105151"></script>
-<script src="salvos.js?v=20261127105151"></script>
+<script src="dados.js?v=20261204075059"></script>
+<script src="helpers.js?v=20261204075059"></script>
+<script src="item-modal.js?v=20261204075059"></script>
+<script src="salvos.js?v=20261204075059"></script>
 </body>
 </html>
