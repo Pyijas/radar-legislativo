@@ -106,6 +106,30 @@ diferentes na tela de detalhe:
 | `o_que_muda` | O que muda na prática, e para quem? |
 | `justificativa_relevancia` | Por que isso importa (ou não) ao setor? |
 
+## Onde o projeto está
+
+A situação oficial de uma proposição é texto correto e ilegível para quem não
+trabalha na Casa: *"Aguardando Chancela e Publicação do Despacho"*. O painel
+mostrava isso cru.
+
+Agora a tela de detalhe abre com uma **trilha** — Apresentada → Comissões →
+Plenário → Casa revisora → Sanção → Lei —, com o passo vencido preenchido, o
+atual marcado e os seguintes apagados. O texto oficial continua logo abaixo: a
+trilha orienta, não substitui. Na lista, cada registro ganha um selo com o nome
+da etapa.
+
+O mapa está em [`src/tramitacao.py`](src/tramitacao.py). Para a Câmara é por
+**código** de situação — 89 dos 99 códigos da tabela oficial —, porque código é
+estável e a descrição muda sem aviso; quando a API devolve código nulo, cai
+para casamento por texto. Para o Senado só há texto, então esse lado é mais
+frágil por construção.
+
+Ficam de fora de propósito as situações do Conselho de Ética, o envio ao TCU e
+a tramitação suspensa: não são etapas de projeto de lei, e encaixá-las na
+trilha daria posição falsa. Situação que não casa com nada vira "etapa não
+identificada" em vez de chute — errar a etapa é pior que não mostrá-la, porque
+induz a achar que há prazo quando não há.
+
 A tela de detalhe mostra os três, mais a **ementa oficial** separada (recolhida
 por padrão), porque ementa e articulado divergirem é informação. No rodapé, o
 painel diz de onde saiu a classificação — leitura do texto integral, leitura só

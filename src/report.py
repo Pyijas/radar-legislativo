@@ -24,6 +24,8 @@ from datetime import datetime
 from pathlib import Path
 from string import Template
 
+from src import tramitacao
+
 REPO_URL = "https://github.com/Pyijas/radar-legislativo"
 
 _FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
@@ -45,6 +47,17 @@ def _parse_lista(valor):
         except (TypeError, json.JSONDecodeError):
             return [valor]
     return list(valor)
+
+
+def _etapa_para_dado(l: dict) -> dict:
+    resultado = tramitacao.etapa(
+        l["casa"], l["situacao_codigo"] if "situacao_codigo" in l.keys() else None,
+        l["ultima_tramitacao_descricao"])
+    if resultado is None:
+        return {"etapa": "", "etapaRotulo": "", "etapaDescricao": "", "etapaIndice": None}
+    chave, rotulo, descricao, indice = resultado
+    return {"etapa": chave, "etapaRotulo": rotulo,
+            "etapaDescricao": descricao, "etapaIndice": indice}
 
 
 def _rotulo_pl(l: dict) -> str:
@@ -83,6 +96,10 @@ def _linha_para_dado(l: dict) -> dict:
         "tramitacaoData": (l["ultima_tramitacao_data"] or "")[:10],
         "tramitacaoDesc": l["ultima_tramitacao_descricao"] or "",
         "orgao": l["orgao_atual"] or "",
+        # onde o projeto está na trilha legislativa — ver src/tramitacao.py.
+        # `etapaIndice` é -1 para encerrada e None quando a situação não casa
+        # com nenhuma etapa; o painel distingue os dois casos.
+        **_etapa_para_dado(l),
     }
 
 
@@ -252,11 +269,15 @@ def gerar_html(linhas: list, caminho: str | Path, noticias: list | None = None,
     noticias_json = json.dumps(dados_noticias, ensure_ascii=False).replace("</", "<\\/")
     agenda_json = json.dumps(dados_agenda, ensure_ascii=False).replace("</", "<\\/")
     editais_json = json.dumps(dados_editais, ensure_ascii=False).replace("</", "<\\/")
+    etapas_json = json.dumps(
+        [{"chave": k, "rotulo": r, "descricao": d} for k, r, d in tramitacao.ETAPAS],
+        ensure_ascii=False)
     (caminho.parent / "dados.js").write_text(
         f"window.RADAR_DADOS = {dados_json};\n"
         f"window.RADAR_NOTICIAS = {noticias_json};\n"
         f"window.RADAR_AGENDA = {agenda_json};\n"
-        f"window.RADAR_EDITAIS = {editais_json};\n",
+        f"window.RADAR_EDITAIS = {editais_json};\n"
+        f"window.RADAR_ETAPAS = {etapas_json};\n",
         encoding="utf-8",
     )
 

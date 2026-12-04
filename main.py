@@ -152,6 +152,8 @@ def _coletar_camara(dias: int, tipos: list[str]) -> list[dict]:
                 "url_inteiro_teor": url_inteiro_teor,
                 "ultima_tramitacao_data": status.get("dataHora"),
                 "ultima_tramitacao_descricao": status.get("descricaoSituacao") or status.get("descricaoTramitacao"),
+                # o código é estável; a descrição muda sem aviso — ver src/tramitacao.py
+                "situacao_codigo": status.get("codSituacao"),
                 "orgao_atual": status.get("siglaOrgao"),
             })
         except Exception as exc:  # não deixa um item ruim derrubar a coleta inteira

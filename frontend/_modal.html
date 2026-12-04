@@ -14,6 +14,14 @@
       <h2 id="modalTitulo"></h2>
       <div class="item-meta" id="modalMeta"></div>
 
+      <!-- Onde o projeto está na trilha legislativa. "Aguardando Chancela e
+           Publicação do Despacho" é texto correto e ilegível para quem não é
+           da Casa; a trilha traduz, e o texto oficial fica logo abaixo. -->
+      <div class="trilha" id="modalTrilha" hidden>
+        <ol class="trilha-passos" id="modalTrilhaPassos"></ol>
+        <p class="trilha-nota" id="modalTrilhaNota"></p>
+      </div>
+
       <!-- As três perguntas que a leitura do texto integral responde, na ordem
            em que alguém as faz ao abrir um projeto que não conhece. Ver o
            prompt em src/classify.py, que escreve um campo para cada uma. -->

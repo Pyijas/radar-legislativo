@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS proposicoes (
     nivel_impacto TEXT,
     ultima_tramitacao_data TEXT,
     ultima_tramitacao_descricao TEXT,
+    situacao_codigo INTEGER,
     orgao_atual TEXT,
     processado_em TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -143,7 +144,7 @@ CREATE TABLE IF NOT EXISTS eventos_agenda (
 # EXISTS não altera tabela existente, então sem isto o banco de quem já rodava
 # o Radar ficaria sem a coluna nova e o INSERT quebraria.
 _MIGRACOES = {
-    "proposicoes": {"temas": "TEXT"},
+    "proposicoes": {"temas": "TEXT", "situacao_codigo": "INTEGER"},
 }
 
 
@@ -249,7 +250,7 @@ _CAMPOS_PROPOSICAO = [
     "url_inteiro_teor", "ia_disponivel", "fonte_classificacao", "relevante",
     "resumo", "o_que_muda", "justificativa_relevancia", "areas_impactadas",
     "tipo_impacto", "abrangencia", "nivel_impacto", "ultima_tramitacao_data",
-    "ultima_tramitacao_descricao", "orgao_atual",
+    "ultima_tramitacao_descricao", "situacao_codigo", "orgao_atual",
 ]
 
 
@@ -270,7 +271,8 @@ def salvar(registro: dict) -> None:
 
 def atualizar_tramitacao(casa: str, id_externo, dados: dict) -> None:
     """Atualiza só os campos de tramitação de uma proposição já salva."""
-    campos = ["ultima_tramitacao_data", "ultima_tramitacao_descricao", "orgao_atual"]
+    campos = ["ultima_tramitacao_data", "ultima_tramitacao_descricao",
+              "situacao_codigo", "orgao_atual"]
     set_clause = ", ".join(f"{c} = ?" for c in campos)
     valores = [dados.get(c) for c in campos] + [_chave(casa, id_externo)]
     with _connect() as conn:
